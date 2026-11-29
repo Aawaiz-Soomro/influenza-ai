@@ -217,12 +217,6 @@ function BrandExploreInner() {
                             <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-0.5">Posts</p>
                             <p className="text-sm font-bold text-foreground">{inf.posts}</p>
                           </div>
-                          
-                          {/* Similarity */}
-                          <div>
-                            <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-0.5">Match</p>
-                            <p className="text-sm font-bold text-foreground">{inf.similarity}%</p>
-                          </div>
                         </div>
 
                         {/* View Profile Button */}

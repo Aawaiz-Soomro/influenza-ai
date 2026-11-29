@@ -11,7 +11,6 @@ export interface Influencer {
   following: number;
   posts: number;
   engagement: number;
-  similarity: number;
   image?: string;
 }
 
@@ -37,7 +36,6 @@ const mapRow = (row: any, index: number): Influencer => ({
   following: row.following_count ?? 0,
   posts: row.post_count ?? 0,
   engagement: Number(row.engagement_rate ?? 0),
-  similarity: 85,
   image: row.avatar_url ?? undefined,
 });
 
@@ -65,11 +63,7 @@ export const useInfluencers = () => {
         setError(fetchError.message);
         setData([]);
       } else {
-        const mapped = (rows ?? [])
-          .map((r, i) => mapRow(r, i))
-          .sort((a, b) => b.similarity - a.similarity)
-          .map((inf, i) => ({ ...inf, rank: i + 1 }));
-        setData(mapped);
+        setData((rows ?? []).map((r, i) => mapRow(r, i)));
       }
       setLoading(false);
     })();

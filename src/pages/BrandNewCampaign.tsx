@@ -21,8 +21,6 @@ function BrandNewCampaignInner() {
   
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
-  const [launched, setLaunched] = useState(false);
-  const [topMatches, setTopMatches] = useState<any[]>([]);
   
   // Form state
   const [name, setName] = useState("");
@@ -40,7 +38,7 @@ function BrandNewCampaignInner() {
 
   const canProceedBasics = name.trim().length > 0;
 
-  const handleLaunchAndMatch = async (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!brandId) {
       toast.error("Brand ID not found");
@@ -48,21 +46,20 @@ function BrandNewCampaignInner() {
     }
 
     setLoading(true);
-    const { data: campaign, error: campaignError } = await supabase
+    const { error: campaignError } = await supabase
       .from("campaigns")
       .insert([
         {
           brand_id: brandId,
           name: name.trim(),
+          brand_instagram: instagramHandle.trim().replace(/^@+/, "") || null,
           description: description.trim() || null,
           max_budget: budget ? parseInt(budget) : null,
           target_audience: selectedAudience,
           preferred_tier: selectedTier,
           status: "active",
         },
-      ])
-      .select()
-      .single();
+      ]);
 
     if (campaignError) {
       toast.error(`Failed to create campaign: ${campaignError.message}`);
@@ -70,23 +67,9 @@ function BrandNewCampaignInner() {
       return;
     }
 
-    // Fetch top 10 influencers based on matching
-    const { data: influencers, error: influencersError } = await supabase
-      .from("influencers")
-      .select("id, name, niche, follower_count, engagement_rate, avatar_url, rank")
-      .limit(10)
-      .order("rank", { ascending: true });
-
     setLoading(false);
-
-    if (influencersError) {
-      toast.error("Failed to fetch top matches");
-      return;
-    }
-
-    setTopMatches(influencers || []);
-    setLaunched(true);
-    toast.success("Campaign launched!");
+    toast.success("Campaign created. Run AI Matching to find creators for it.");
+    navigate("/brand/campaigns");
   };
 
   if (idsLoading) {
@@ -94,62 +77,6 @@ function BrandNewCampaignInner() {
       <main className="min-h-screen bg-background flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </main>
-    );
-  }
-
-  if (launched) {
-    return (
-      <div className="flex min-h-screen bg-background">
-        <BrandSidebar />
-        <main className="flex-1 flex flex-col">
-          <BrandNavbar />
-          <div className="flex-1 px-6 py-10 overflow-auto">
-            <div className="max-w-4xl">
-              <h2 className="text-3xl font-bold font-serif text-foreground mb-8">Top 10 matches</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {topMatches.map((inf) => (
-                  <div key={inf.id} className="bg-card rounded-2xl border border-border p-5">
-                    <div className="flex items-start gap-3 mb-3">
-                      <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-primary shrink-0">
-                        {inf.avatar_url ? (
-                          <img src={inf.avatar_url} alt={inf.name} className="w-full h-full object-cover" />
-                        ) : (
-                          <div className="w-full h-full bg-primary/20 flex items-center justify-center text-primary font-bold">
-                            {inf.name?.[0]}
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex-1">
-                        <h3 className="font-bold text-foreground">{inf.name}</h3>
-                        <p className="text-xs text-muted-foreground">{inf.niche}</p>
-                      </div>
-                      <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
-                        <span className="text-sm font-bold text-primary-foreground">#{inf.rank}</span>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div>
-                        <p className="text-muted-foreground">Followers</p>
-                        <p className="font-bold text-foreground">{(inf.follower_count / 1000000).toFixed(1)}M</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Engagement</p>
-                        <p className="font-bold text-foreground">{inf.engagement_rate}%</p>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <button
-                onClick={() => navigate("/brand/campaigns")}
-                className="mt-8 px-6 py-2 rounded-2xl bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
-              >
-                View Campaign
-              </button>
-            </div>
-          </div>
-        </main>
-      </div>
     );
   }
 
@@ -211,7 +138,7 @@ function BrandNewCampaignInner() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Brand Instagram handle (optional)</Label>
+                    <Label>Brand Instagram handle (optional, used by AI Matching)</Label>
                     <Input
                       placeholder="@yourbrand"
                       value={instagramHandle}
@@ -338,7 +265,7 @@ function BrandNewCampaignInner() {
                   </div>
                   <div className="flex items-center gap-4 py-3 border-b border-border/50">
                     <span className="text-xs font-bold text-muted-foreground uppercase w-24">Max Budget</span>
-                    <span className="text-foreground font-semibold">${budget || "0"}</span>
+                    <span className="text-foreground font-semibold">{budget ? `$${Number(budget).toLocaleString()}` : "No limit"}</span>
                   </div>
                   <div className="flex items-center gap-4 py-3 border-b border-border/50">
                     <span className="text-xs font-bold text-muted-foreground uppercase w-24">Audience</span>
@@ -350,7 +277,7 @@ function BrandNewCampaignInner() {
                   </div>
                   <div className="flex items-center gap-4 py-3">
                     <span className="text-xs font-bold text-muted-foreground uppercase w-24">Description</span>
-                    <span className="text-foreground text-sm">{description.length || "0"}</span>
+                    <span className="text-foreground text-sm">{description.trim() || "—"}</span>
                   </div>
                 </div>
 
@@ -364,10 +291,10 @@ function BrandNewCampaignInner() {
                   </Button>
                   <Button
                     disabled={loading}
-                    onClick={handleLaunchAndMatch}
+                    onClick={handleCreate}
                     className="rounded-2xl ml-auto bg-primary hover:bg-primary/90"
                   >
-                    {loading ? "Launching..." : "Launch & Match"}
+                    {loading ? "Creating..." : "Create campaign"}
                   </Button>
                 </div>
               </div>

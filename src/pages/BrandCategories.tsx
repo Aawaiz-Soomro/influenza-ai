@@ -15,7 +15,6 @@ type Influencer = {
   avatar_url: string | null;
   follower_count: number;
   engagement_rate: number;
-  similarity: number;
 };
 
 function BrandCategoriesInner() {
@@ -57,10 +56,7 @@ function BrandCategoriesInner() {
         .limit(50);
 
       setInfluencers(
-        (data ?? []).map((inf: any) => ({
-          ...inf,
-          similarity: Math.random() * 20 + 75, // Mock similarity 75-95
-        }))
+        (data ?? []) as Influencer[]
       );
       setLoadingInfluencers(false);
     })();
@@ -194,12 +190,6 @@ function BrandCategoriesInner() {
                         </div>
                       </div>
 
-                      {/* Similarity Badge */}
-                      <div className="bg-primary/15 border border-primary/30 rounded-full py-1.5 px-3 text-center">
-                        <p className="text-[10px] font-bold text-primary">
-                          {inf.similarity.toFixed(0)}% Match
-                        </p>
-                      </div>
                     </div>
                   ))}
                 </div>
