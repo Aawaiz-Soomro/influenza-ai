@@ -1,105 +1,11 @@
-import { useState } from "react";
-import { CalendarDays, Check, ExternalLink, FolderKanban, Loader2, MessageSquare, Package, RotateCcw, Send, Star, X } from "lucide-react";
-import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import {
-  advanceBooking,
-  bookingStatusLabel,
-  bookingStatusTone,
-  cancelBooking,
-  type Collab,
-  formatDate,
-  formatPKR,
-  replyToReview,
-  respondToBooking,
-  STAGES,
-  submitReview,
-} from "@/lib/bookings";
-
-type Role = "brand" | "influencer";
-type Action = "accept" | "decline" | "start" | "deliver" | "approve" | "revision" | "cancel" | "review" | "reply";
-
-const ACTION_TEXT: Record<Action, { title: string; desc: string; button: string; note?: string; link?: boolean; required?: "note" | "link-or-note" }> = {
-  accept: { title: "Accept this request?", desc: "A booking is created with the selected package.", button: "Accept", note: "Message to the brand (optional)" },
-  decline: { title: "Decline this request?", desc: "The brand will see that you declined.", button: "Decline", note: "Reason (optional)" },
-  start: { title: "Start working?", desc: "The brand sees the booking as in progress. The due date is set from the package's delivery time.", button: "Start work", note: "Note (optional)" },
-  deliver: { title: "Submit your deliverable", desc: "Add a link to the post or files, or describe what you delivered.", button: "Submit", note: "Notes", link: true, required: "link-or-note" },
-  approve: { title: "Approve the delivery?", desc: "The booking is marked completed and you can review the creator.", button: "Approve", note: "Note (optional)" },
-  revision: { title: "Ask for a revision", desc: "The booking goes back to in progress. Explain what should change.", button: "Request revision", note: "What should change?", required: "note" },
-  cancel: { title: "Cancel?", desc: "This cannot be undone.", button: "Cancel booking", note: "Reason (optional)" },
-  review: { title: "Review the creator", desc: "Your rating appears on the creator's profile.", button: "Submit review", note: "Comment (optional)" },
-  reply: { title: "Reply to this review", desc: "Your reply is shown under the review.", button: "Post reply", note: "Your reply", required: "note" },
-};
+import { CalendarDays, ExternalLink, FolderKanban, Package, Star } from "lucide-react";
+import { bookingStatusLabel, bookingStatusTone, type Collab, formatDate, formatPKR, STAGES } from "@/lib/bookings";
+import { CollabActions, type Role } from "./CollabActions";
 
 export function CollabCard({ c, role, onChanged }: { c: Collab; role: Role; onChanged: () => void }) {
-  const [action, setAction] = useState<Action | null>(null);
-  const [note, setNote] = useState("");
-  const [link, setLink] = useState("");
-  const [rating, setRating] = useState(5);
-  const [busy, setBusy] = useState(false);
-
   const counterpart = role === "brand" ? c.influencer_name ?? (c.influencer_handle ? `@${c.influencer_handle}` : "Creator") : c.brand_name ?? "A brand";
   const stageIndex = STAGES.findIndex((s) => s.key === (c.status === "awaiting_creator" ? "pending" : c.status));
   const closed = c.status === "declined" || c.status === "cancelled";
-  const revisionsLeft = c.package?.revisions != null ? Math.max(0, c.package.revisions - c.revisions_used) : null;
-
-  const actions: Action[] = [];
-  if (role === "influencer") {
-    if (c.status === "pending" && c.inquiry_id) actions.push("accept", "decline");
-    if (c.status === "confirmed") actions.push("start", "cancel");
-    if (c.status === "in_progress") actions.push("deliver", "cancel");
-    if (c.review && !c.review.influencer_reply) actions.push("reply");
-  } else {
-    if (c.status === "pending" || c.status === "awaiting_creator") actions.push("cancel");
-    if (c.status === "confirmed" || c.status === "in_progress") actions.push("cancel");
-    if (c.status === "delivered") actions.push("approve", ...(revisionsLeft === 0 ? [] : (["revision"] as Action[])));
-    if (c.status === "completed" && !c.review) actions.push("review");
-  }
-
-  const open = (a: Action) => { setNote(""); setLink(""); setRating(5); setAction(a); };
-
-  const run = async () => {
-    if (!action) return;
-    const spec = ACTION_TEXT[action];
-    if (spec.required === "note" && !note.trim()) return toast.error("Please write a note first");
-    if (spec.required === "link-or-note" && !note.trim() && !link.trim()) return toast.error("Add a link or a note");
-    setBusy(true);
-    let err: string | null = null;
-    if (action === "accept" || action === "decline") {
-      const res = await respondToBooking(c.inquiry_id as string, action === "accept", note);
-      err = "error" in res ? res.error : null;
-    } else if (action === "cancel") err = await cancelBooking(c, note);
-    else if (action === "start") err = await advanceBooking(c.booking_id as string, "in_progress", { note });
-    else if (action === "deliver") err = await advanceBooking(c.booking_id as string, "delivered", { note, link });
-    else if (action === "approve") err = await advanceBooking(c.booking_id as string, "completed", { note });
-    else if (action === "revision") err = await advanceBooking(c.booking_id as string, "in_progress", { note });
-    else if (action === "review") err = await submitReview(c.booking_id as string, rating, note);
-    else if (action === "reply") err = await replyToReview(c.review!.id, note);
-    setBusy(false);
-    if (err) return toast.error("Could not update", { description: err });
-    toast.success(spec.button === "Cancel booking" ? "Cancelled" : `${spec.button}: done`);
-    setAction(null);
-    onChanged();
-  };
-
-  const btn = (a: Action) => {
-    const primary = ["accept", "start", "deliver", "approve", "review", "reply"].includes(a);
-    const label =
-      a === "cancel" ? (c.status === "pending" || c.status === "awaiting_creator" ? "Withdraw" : "Cancel")
-      : a === "revision" ? `Request revision${revisionsLeft != null ? ` (${revisionsLeft} left)` : ""}`
-      : ACTION_TEXT[a].button;
-    const Icon = { accept: Check, decline: X, start: Send, deliver: Send, approve: Check, revision: RotateCcw, cancel: X, review: Star, reply: MessageSquare }[a];
-    return (
-      <Button key={a} size="sm" variant={primary ? "default" : a === "cancel" ? "ghost" : "outline"} className="rounded-xl h-8" onClick={() => open(a)}>
-        <Icon className="w-3.5 h-3.5" /> {label}
-      </Button>
-    );
-  };
-
   return (
     <li className="bg-card rounded-2xl border border-border p-4 space-y-3">
       <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -196,49 +102,7 @@ export function CollabCard({ c, role, onChanged }: { c: Collab; role: Role; onCh
         </div>
       )}
 
-      {actions.length > 0 && <div className="flex items-center gap-2 flex-wrap justify-end">{actions.map(btn)}</div>}
-
-      <Dialog open={!!action} onOpenChange={(o) => { if (!o && !busy) setAction(null); }}>
-        <DialogContent className="tile border-border/50 backdrop-blur-xl">
-          {action && (
-            <>
-              <DialogHeader>
-                <DialogTitle>{ACTION_TEXT[action].title}</DialogTitle>
-                <DialogDescription>{ACTION_TEXT[action].desc}</DialogDescription>
-              </DialogHeader>
-              <div className="space-y-3">
-                {action === "review" && (
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} stars`} className="text-amber-500">
-                        <Star className={`w-6 h-6 ${n <= rating ? "fill-current" : "opacity-30"}`} />
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {ACTION_TEXT[action].link && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="link">Link</Label>
-                    <Input id="link" placeholder="https://instagram.com/p/..." value={link} onChange={(e) => setLink(e.target.value)} />
-                  </div>
-                )}
-                {ACTION_TEXT[action].note && (
-                  <div className="space-y-1.5">
-                    <Label htmlFor="note">{ACTION_TEXT[action].note}</Label>
-                    <Textarea id="note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} />
-                  </div>
-                )}
-              </div>
-              <DialogFooter>
-                <Button variant="ghost" disabled={busy} onClick={() => setAction(null)}>Back</Button>
-                <Button disabled={busy} onClick={() => void run()} className="rounded-2xl">
-                  {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : ACTION_TEXT[action].button}
-                </Button>
-              </DialogFooter>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+      <CollabActions c={c} role={role} onChanged={onChanged} className="justify-end" />
     </li>
   );
 }
