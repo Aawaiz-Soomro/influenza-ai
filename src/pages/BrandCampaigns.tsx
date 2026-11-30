@@ -21,9 +21,12 @@ import {
   bookingStatusLabel,
   bookingStatusTone,
   cancelBooking,
+  type Collab,
   createBooking,
+  fetchCollabs,
   isOpenBooking,
 } from "@/lib/bookings";
+import { CollabCard } from "@/components/bookings/CollabCard";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
 import { BrandNavbar } from "@/components/brand/BrandNavbar";
@@ -50,23 +53,7 @@ type Campaign = {
   matched_at: string | null;
 };
 
-type Booking = {
-  id: string;
-  campaign_id: string;
-  influencer_id: string;
-  influencer_name: string | null;
-  status: string;
-  created_at: string;
-};
-
-type BookingRow = {
-  id: string;
-  campaign_id: string;
-  influencer_id: string;
-  status: string;
-  created_at: string;
-  influencer: { name: string | null } | null;
-};
+type Booking = Collab;
 
 type CreatorInfo = {
   id: string;
@@ -76,6 +63,8 @@ type CreatorInfo = {
   follower_count: number | null;
   engagement_rate: number | null;
   rate_per_post: number | null;
+  is_claimed: boolean | null;
+  follower_tier: string | null;
 };
 
 const statusTone = (status: string | null) => {
@@ -107,20 +96,14 @@ function BrandCampaignsInner() {
   const [deleting, setDeleting] = useState(false);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
+  // Requests + bookings of this brand (one entry per collaboration, see lib/bookings.ts)
   const fetchBookings = async (id: string): Promise<Booking[]> => {
-    const { data } = await supabase
-      .from("bookings")
-      .select("id, campaign_id, influencer_id, status, created_at, influencer:influencers(name)")
-      .eq("brand_id", id)
-      .order("created_at", { ascending: false });
-    return ((data ?? []) as unknown as BookingRow[]).map((b) => ({
-      id: b.id,
-      campaign_id: b.campaign_id,
-      influencer_id: b.influencer_id,
-      influencer_name: b.influencer?.name ?? null,
-      status: b.status,
-      created_at: b.created_at,
-    }));
+    try {
+      return await fetchCollabs({ brandId: id });
+    } catch (e) {
+      toast.error("Could not load bookings", { description: e instanceof Error ? e.message : String(e) });
+      return [];
+    }
   };
 
   useEffect(() => {
@@ -154,7 +137,7 @@ function BrandCampaignsInner() {
       if (ids.length > 0) {
         const { data: infl } = await supabase
           .from("influencers")
-          .select("id, name, niche, avatar_url, follower_count, engagement_rate, rate_per_post")
+          .select("id, name, niche, avatar_url, follower_count, engagement_rate, rate_per_post, is_claimed, follower_tier")
           .in("id", ids);
         const map: Record<string, CreatorInfo> = {};
         ((infl ?? []) as CreatorInfo[]).forEach((i) => { map[String(i.id)] = { ...i, id: String(i.id) }; });
@@ -169,14 +152,25 @@ function BrandCampaignsInner() {
     if (!brandId || !m.influencer_id) return;
     const key = `${c.id}:${m.influencer_id}`;
     setBusyKey(key);
-    const err = await createBooking({ campaignId: c.id, influencerId: m.influencer_id, brandId });
+    const err = await createBooking({
+      campaignId: c.id,
+      influencerId: m.influencer_id,
+      brandId,
+      campaignName: c.name,
+      message: c.description,
+    });
     if (err) {
       toast.error("Could not send the booking request", { description: err });
     } else {
+      const list = await fetchBookings(brandId);
+      setBookings(list);
+      const sent = list.find((b) => b.campaign_id === c.id && b.influencer_id === m.influencer_id && isOpenBooking(b.status));
       toast.success(`Request sent to ${m.username}`, {
-        description: "They can accept or decline from their Bookings page.",
+        description:
+          sent?.status === "awaiting_creator"
+            ? "This creator is not on the platform yet. The request waits until they join and claim their profile."
+            : "They can accept or decline from their Bookings page.",
       });
-      setBookings(await fetchBookings(brandId));
     }
     setBusyKey(null);
   };
@@ -184,7 +178,7 @@ function BrandCampaignsInner() {
   const withdraw = async (b: Booking) => {
     if (!brandId) return;
     setBusyKey(b.id);
-    const err = await cancelBooking(b.id);
+    const err = await cancelBooking(b);
     if (err) toast.error("Could not cancel the request", { description: err });
     else toast.success("Request cancelled");
     setBookings(await fetchBookings(brandId));
@@ -281,8 +275,10 @@ function BrandCampaignsInner() {
                   {campaigns.map((c) => {
                     const matches = c.match_results ?? [];
                     const campaignBookings = bookingsFor(c.id);
-                    const pendingCount = campaignBookings.filter((b) => b.status === "pending").length;
-                    const bookedCount = campaignBookings.filter((b) => b.status === "active" || b.status === "completed").length;
+                    const pendingCount = campaignBookings.filter((b) => b.status === "pending" || b.status === "awaiting_creator").length;
+                    const bookedCount = campaignBookings.filter((b) =>
+                      ["confirmed", "in_progress", "delivered", "completed"].includes(b.status)
+                    ).length;
                     const open = openId === c.id;
                     return (
                       <li key={c.id} className="bg-card rounded-2xl border border-border p-4 transition-all">
@@ -317,7 +313,7 @@ function BrandCampaignsInner() {
                               </span>
                             )}
                             {bookedCount > 0 && (
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${bookingStatusTone("active")}`}>
+                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${bookingStatusTone("in_progress")}`}>
                                 {bookedCount} booked
                               </span>
                             )}
@@ -417,11 +413,21 @@ function BrandCampaignsInner() {
                                   <div className="min-w-0 flex-1">
                                     <p className="font-semibold text-sm truncate">#{i + 1} {name}</p>
                                     <p className="text-[11px] text-muted-foreground truncate">
-                                      {info ? `${info.niche ?? "—"} · ${formatCount(info.follower_count)} followers` : "Not on the platform yet"}
+                                      {info
+                                        ? `${info.niche ?? "—"} · ${info.follower_tier ? `${info.follower_tier} · ` : ""}${formatCount(info.follower_count)} followers`
+                                        : "Not on the platform yet"}
                                     </p>
+                                    {info && !info.is_claimed && (
+                                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-300 border-orange-500/30">
+                                        Unclaimed profile
+                                      </span>
+                                    )}
                                     {m.reason && <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">{m.reason}</p>}
-                                    {info?.rate_per_post != null && (
-                                      <p className="text-[11px] mt-0.5">Rate <span className="font-semibold">${formatCount(info.rate_per_post)}</span></p>
+                                    {!!info?.rate_per_post && (
+                                      <p className="text-[11px] mt-0.5">
+                                        Basic package <span className="font-semibold">PKR {info.rate_per_post.toLocaleString()}</span>
+                                        {!info.is_claimed && <span className="text-muted-foreground"> (estimated)</span>}
+                                      </p>
                                     )}
                                   </div>
                                   <div className="flex flex-col items-end gap-1.5 shrink-0">
@@ -433,7 +439,7 @@ function BrandCampaignsInner() {
                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border capitalize ${bookingStatusTone(existing.status)}`}>
                                           {bookingStatusLabel(existing.status)}
                                         </span>
-                                        {existing.status === "pending" && (
+                                        {(existing.status === "pending" || existing.status === "awaiting_creator") && (
                                           <button
                                             type="button"
                                             disabled={busyKey === existing.id}
@@ -494,45 +500,14 @@ function BrandCampaignsInner() {
                 </div>
               ) : (
                 <ul className="space-y-3">
-                  {bookings.map((b) => {
-                    const campaign = campaigns.find((c) => c.id === b.campaign_id);
-                    return (
-                      <li
-                        key={b.id}
-                        className="bg-card rounded-2xl border border-border p-4 hover:border-primary/50 transition-all"
-                      >
-                        <div className="flex items-center justify-between gap-4 flex-wrap">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-foreground truncate">
-                              {campaign?.name ?? "Unknown campaign"}
-                            </p>
-                            <p className="text-sm text-muted-foreground truncate">
-                              Influencer: {b.influencer_name ?? "Unknown"}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-3 shrink-0 flex-wrap justify-end">
-                            <span className="text-xs text-muted-foreground">
-                              {new Date(b.created_at).toLocaleDateString()}
-                            </span>
-                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border capitalize ${bookingStatusTone(b.status)}`}>
-                              {bookingStatusLabel(b.status)}
-                            </span>
-                            {b.status === "pending" && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="rounded-2xl h-7 text-xs"
-                                disabled={busyKey === b.id}
-                                onClick={() => void withdraw(b)}
-                              >
-                                Cancel request
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      </li>
-                    );
-                  })}
+                  {bookings.map((b) => (
+                    <CollabCard
+                      key={b.id}
+                      c={{ ...b, title: campaigns.find((c) => c.id === b.campaign_id)?.name ?? b.title }}
+                      role="brand"
+                      onChanged={() => { if (brandId) void fetchBookings(brandId).then(setBookings); }}
+                    />
+                  ))}
                 </ul>
               )
             )}

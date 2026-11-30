@@ -36,8 +36,9 @@ function BrandDashboardInner() {
         return;
       }
 
+      // brand details live in "profiles" (there is no "brands" table)
       const { data: brandData } = await supabase
-        .from("brands")
+        .from("profiles")
         .select("id, company_name")
         .eq("id", brandId)
         .maybeSingle();

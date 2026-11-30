@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
+import { bookingStatusLabel, bookingStatusTone } from "@/lib/bookings";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
 import { InfluencerNavbar } from "@/components/influencer/InfluencerNavbar";
@@ -51,7 +52,8 @@ function InfluencerDashboardInner() {
       const influencerId = influencerRow?.id ?? null;
       if (influencerId) {
         const [active, completed, recentRes] = await Promise.all([
-          supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "active"),
+          // active = accepted, in progress or delivered (waiting for the brand's approval)
+          supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).in("status", ["confirmed", "in_progress", "delivered", "active"]),
           supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "completed"),
           supabase.from("bookings").select("id, status, created_at, campaign:campaigns(name)").eq("influencer_id", influencerId).order("created_at", { ascending: false }).limit(5),
         ]);
@@ -150,8 +152,8 @@ function InfluencerDashboardInner() {
                           </p>
                         </div>
                       </div>
-                      <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-primary/15 text-primary border-primary/40 capitalize">
-                        {b.status}
+                      <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${bookingStatusTone(b.status)}`}>
+                        {bookingStatusLabel(b.status === "inquiry" ? "confirmed" : b.status === "active" ? "in_progress" : b.status)}
                       </span>
                     </li>
                   ))}
