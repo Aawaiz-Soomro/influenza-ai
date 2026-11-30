@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Navbar } from "@/components/home/Navbar";
 import { HeroSection } from "@/components/home/HeroSection";
 import { StatsSection } from "@/components/home/StatsSection";
@@ -18,7 +18,7 @@ const IndexInner = () => {
   useEffect(() => { document.title = "MatchEngine | Where brands meet their perfect voice"; }, []);
 
   // One page of creators (signed-out visitors only see creators who joined the platform).
-  const { data, total, loading, error } = useInfluencers({ limit: 60 });
+  const { data, loading, error } = useInfluencers({ limit: 60 });
 
   const [activeCategory, setActiveCategory] = useState<CategoryKey | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -30,11 +30,6 @@ const IndexInner = () => {
 
   const scrollTo = (id: string) =>
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-
-  const avgEngagement = useMemo(() => {
-    if (data.length === 0) return 0;
-    return data.reduce((sum, i) => sum + i.engagement, 0) / data.length;
-  }, [data]);
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans">
@@ -51,7 +46,7 @@ const IndexInner = () => {
         }}
       />
 
-      <StatsSection influencerCount={total} avgEngagement={avgEngagement} loading={loading} />
+      <StatsSection />
 
       <CategoriesSection
         activeCategory={activeCategory}

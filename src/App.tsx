@@ -4,21 +4,30 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
+import { lazy, Suspense } from "react";
+import { Loader2 } from "lucide-react";
 import Index from "./pages/Index.tsx";
 import NotFound from "./pages/NotFound.tsx";
 import Auth from "./pages/Auth.tsx";
 
-import CampaignMatch from "./pages/CampaignMatch.tsx";
-import BrandCampaigns from "./pages/BrandCampaigns.tsx";
-import BrandProfile from "./pages/BrandProfile.tsx";
-import InfluencerProfile from "./pages/InfluencerProfile.tsx";
-import InfluencerProfileEdit from "./pages/InfluencerProfileEdit.tsx";
-import InfluencerPackages from "./pages/InfluencerPackages.tsx";
-import InfluencerDashboardPage from "./pages/InfluencerDashboardPage.tsx";
-import InfluencerBookings from "./pages/InfluencerBookings.tsx";
-import BrandDashboardPage from "./pages/BrandDashboardPage.tsx";
-import BrandExplore from "./pages/BrandExplore.tsx";
-import BrandNewCampaign from "./pages/BrandNewCampaign.tsx";
+// Dashboard pages load on demand, so the home page does not download every screen up front.
+const CampaignMatch = lazy(() => import("./pages/CampaignMatch.tsx"));
+const BrandCampaigns = lazy(() => import("./pages/BrandCampaigns.tsx"));
+const BrandProfile = lazy(() => import("./pages/BrandProfile.tsx"));
+const InfluencerProfile = lazy(() => import("./pages/InfluencerProfile.tsx"));
+const InfluencerProfileEdit = lazy(() => import("./pages/InfluencerProfileEdit.tsx"));
+const InfluencerPackages = lazy(() => import("./pages/InfluencerPackages.tsx"));
+const InfluencerDashboardPage = lazy(() => import("./pages/InfluencerDashboardPage.tsx"));
+const InfluencerBookings = lazy(() => import("./pages/InfluencerBookings.tsx"));
+const BrandDashboardPage = lazy(() => import("./pages/BrandDashboardPage.tsx"));
+const BrandExplore = lazy(() => import("./pages/BrandExplore.tsx"));
+const BrandNewCampaign = lazy(() => import("./pages/BrandNewCampaign.tsx"));
+
+const PageLoader = () => (
+  <main className="min-h-screen bg-background flex items-center justify-center">
+    <Loader2 className="w-8 h-8 animate-spin text-primary" />
+  </main>
+);
 
 const queryClient = new QueryClient();
 
@@ -28,6 +37,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter>
+        <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/auth" element={<Auth />} />
           <Route path="/" element={<Index />} />
@@ -46,6 +56,7 @@ const App = () => (
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>

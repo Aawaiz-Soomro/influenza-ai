@@ -85,7 +85,7 @@ export const useInfluencers = (q: InfluencerQuery = {}) => {
           { count: "exact" },
         )
         .neq("niche", "other")
-        .or("follower_count.not.is.null,is_claimed.eq.true"); // skip dataset rows without follower data
+        .gte("follower_count", 1000); // skips rows without follower data and empty test accounts
       if (category) query = query.ilike("niche", `%${category}%`);
       const term = search.trim().replace(/[%,()]/g, " ").trim();
       if (term) query = query.or(`name.ilike.%${term}%,instagram_handle.ilike.%${term}%,niche.ilike.%${term}%`);
