@@ -41,17 +41,17 @@ const App = () => (
         <Routes>
           <Route path="/auth" element={<Auth />} />
           <Route path="/" element={<Index />} />
-          <Route path="/campaign-match" element={<ProtectedRoute><CampaignMatch /></ProtectedRoute>} />
-          <Route path="/brand/campaigns/new" element={<ProtectedRoute><BrandNewCampaign /></ProtectedRoute>} />
-          <Route path="/brand/campaigns" element={<ProtectedRoute><BrandCampaigns /></ProtectedRoute>} />
-          <Route path="/brand/profile" element={<ProtectedRoute><BrandProfile /></ProtectedRoute>} />
-          <Route path="/influencer/profile" element={<ProtectedRoute><InfluencerProfile /></ProtectedRoute>} />
-          <Route path="/influencer/profile/edit" element={<ProtectedRoute><InfluencerProfileEdit /></ProtectedRoute>} />
-          <Route path="/influencer/packages" element={<ProtectedRoute><InfluencerPackages /></ProtectedRoute>} />
-          <Route path="/influencer/dashboard" element={<ProtectedRoute><InfluencerDashboardPage /></ProtectedRoute>} />
-          <Route path="/influencer/bookings" element={<ProtectedRoute><InfluencerBookings /></ProtectedRoute>} />
-          <Route path="/brand/dashboard" element={<ProtectedRoute><BrandDashboardPage /></ProtectedRoute>} />
-          <Route path="/brand/explore" element={<ProtectedRoute><BrandExplore /></ProtectedRoute>} />
+          <Route path="/campaign-match" element={<ProtectedRoute role="brand"><CampaignMatch /></ProtectedRoute>} />
+          <Route path="/brand/campaigns/new" element={<ProtectedRoute role="brand"><BrandNewCampaign /></ProtectedRoute>} />
+          <Route path="/brand/campaigns" element={<ProtectedRoute role="brand"><BrandCampaigns /></ProtectedRoute>} />
+          <Route path="/brand/profile" element={<ProtectedRoute role="brand"><BrandProfile /></ProtectedRoute>} />
+          <Route path="/influencer/profile" element={<ProtectedRoute role="influencer"><InfluencerProfile /></ProtectedRoute>} />
+          <Route path="/influencer/profile/edit" element={<ProtectedRoute role="influencer"><InfluencerProfileEdit /></ProtectedRoute>} />
+          <Route path="/influencer/packages" element={<ProtectedRoute role="influencer"><InfluencerPackages /></ProtectedRoute>} />
+          <Route path="/influencer/dashboard" element={<ProtectedRoute role="influencer"><InfluencerDashboardPage /></ProtectedRoute>} />
+          <Route path="/influencer/bookings" element={<ProtectedRoute role="influencer"><InfluencerBookings /></ProtectedRoute>} />
+          <Route path="/brand/dashboard" element={<ProtectedRoute role="brand"><BrandDashboardPage /></ProtectedRoute>} />
+          <Route path="/brand/explore" element={<ProtectedRoute role="brand"><BrandExplore /></ProtectedRoute>} />
           <Route path="/influencer/*" element={<Navigate to="/influencer/dashboard" replace />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
