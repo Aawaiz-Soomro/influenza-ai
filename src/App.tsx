@@ -14,6 +14,8 @@ import BrandProfile from "./pages/BrandProfile.tsx";
 import InfluencerProfile from "./pages/InfluencerProfile.tsx";
 import InfluencerPackages from "./pages/InfluencerPackages.tsx";
 import InfluencerDashboardPage from "./pages/InfluencerDashboardPage.tsx";
+import InfluencerProjects from "./pages/InfluencerProjects.tsx";
+import BrandBookings from "./pages/BrandBookings.tsx";
 
 const queryClient = new QueryClient();
 
@@ -29,6 +31,8 @@ const App = () => (
           <Route path="/campaign-match" element={<ProtectedRoute><CampaignMatch /></ProtectedRoute>} />
           <Route path="/brand/campaigns" element={<ProtectedRoute><BrandCampaigns /></ProtectedRoute>} />
           <Route path="/brand/profile" element={<ProtectedRoute><BrandProfile /></ProtectedRoute>} />
+          <Route path="/brand/bookings" element={<ProtectedRoute><BrandBookings /></ProtectedRoute>} />
+          <Route path="/influencer/projects" element={<ProtectedRoute><InfluencerProjects /></ProtectedRoute>} />
           <Route path="/influencer/profile" element={<ProtectedRoute><InfluencerProfile /></ProtectedRoute>} />
           <Route path="/influencer/packages" element={<ProtectedRoute><InfluencerPackages /></ProtectedRoute>} />
           <Route path="/influencer/dashboard" element={<ProtectedRoute><InfluencerDashboardPage /></ProtectedRoute>} />

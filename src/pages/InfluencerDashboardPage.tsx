@@ -7,6 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { StatusBadge } from "@/components/bookings/BookingParts";
+import { OPEN_BOOKING_STATUSES, bookingStatusLabel, type BookingStatus } from "@/lib/bookings";
 
 type Booking = {
   id: string;
@@ -25,6 +27,7 @@ function InfluencerDashboardInner() {
   const [engagement, setEngagement] = useState(0);
   const [activeCount, setActiveCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
+  const [requestCount, setRequestCount] = useState(0);
   const [recent, setRecent] = useState<Booking[]>([]);
 
   useEffect(() => {
@@ -51,22 +54,25 @@ function InfluencerDashboardInner() {
 
       const influencerId = influencerRow?.id ?? null;
       if (influencerId) {
-        const [active, completed, recentRes] = await Promise.all([
-          supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "active"),
+        const [active, completed, requests, recentRes] = await Promise.all([
+          supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).in("status", OPEN_BOOKING_STATUSES),
           supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "completed"),
-          supabase.from("bookings").select("id, status, created_at, campaign:campaigns(name)").eq("influencer_id", influencerId).order("created_at", { ascending: false }).limit(5),
+          supabase.from("inquiries").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "pending"),
+          supabase.from("bookings").select("id, title, status, created_at").eq("influencer_id", influencerId).order("created_at", { ascending: false }).limit(5),
         ]);
         setActiveCount(active.count ?? 0);
         setCompletedCount(completed.count ?? 0);
+        setRequestCount(requests.count ?? 0);
         setRecent((recentRes.data ?? []).map((b: any) => ({
           id: b.id,
-          campaign_name: b.campaign?.name ?? null,
+          campaign_name: b.title ?? null,
           status: b.status,
           created_at: b.created_at,
         })));
       } else {
         setActiveCount(0);
         setCompletedCount(0);
+        setRequestCount(0);
         setRecent([]);
       }
       setLoading(false);
@@ -110,6 +116,25 @@ function InfluencerDashboardInner() {
             <p className="text-muted-foreground text-sm mt-2">Here's what's happening with your campaigns.</p>
           </div>
         </motion.section>
+
+        {!loading && requestCount > 0 && (
+          <button
+            type="button"
+            onClick={() => navigate("/influencer/projects")}
+            className="tile w-full p-5 flex items-center justify-between gap-3 text-left hover:bg-primary/5 transition-colors"
+          >
+            <span className="flex items-center gap-3">
+              <span className="w-10 h-10 rounded-2xl bg-primary/15 text-primary flex items-center justify-center"><Inbox className="w-5 h-5" /></span>
+              <span>
+                <span className="font-bold block">
+                  {requestCount} new brand {requestCount === 1 ? "request" : "requests"}
+                </span>
+                <span className="text-sm text-muted-foreground">Review and accept or decline in My Projects.</span>
+              </span>
+            </span>
+            <span className="text-sm font-semibold text-primary whitespace-nowrap">Review →</span>
+          </button>
+        )}
 
         <section className="grid gap-4 grid-cols-2 lg:grid-cols-4">
           <StatCard icon={Users} label="Followers" value={loading ? null : followers.toLocaleString()} />
@@ -160,9 +185,7 @@ function InfluencerDashboardInner() {
                       </p>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-primary/15 text-primary border-primary/40 capitalize">
-                    {b.status}
-                  </span>
+                  <StatusBadge status={b.status} label={bookingStatusLabel(b.status as BookingStatus) ?? b.status} />
                 </li>
               ))}
             </ul>

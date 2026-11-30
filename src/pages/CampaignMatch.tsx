@@ -11,6 +11,10 @@ import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { formatFollowers } from "@/lib/mock-data";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { InquiryFormDialog } from "@/components/dashboard/InquiryFormDialog";
+
+// Only creators that exist on the platform (a Supabase row) can receive inquiries; gallery-only results carry a username.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const AUDIENCES = ["Gen Z", "Millennials", "Parents", "Tech Enthusiasts", "Fitness Lovers", "Foodies"];
 const TIERS = ["Nano", "Micro", "Macro", "Mega"];
@@ -85,6 +89,8 @@ function CampaignMatchInner() {
   const [v2, setV2] = useState<V2Result | null>(null);
   const [mode, setMode] = useState<Mode>("classifier_reranker");
   const [stage, setStage] = useState<string>("");
+  const [campaignId, setCampaignId] = useState<string | null>(null);
+  const [inquiryFor, setInquiryFor] = useState<MatchResult | null>(null);
 
   useEffect(() => { if (v2) setResults(toMatches(v2[mode].platform)); }, [v2, mode]);
 
@@ -155,7 +161,8 @@ function CampaignMatchInner() {
 
     const maxBudget = Number(form.max_budget);
 
-    const { error: insertErr } = await supabase.from("campaigns").insert({
+    setCampaignId(null);
+    const { data: created, error: insertErr } = await supabase.from("campaigns").insert({
       name: form.name,
       brand_id: brandId,
       brand_instagram: form.brand_instagram,
@@ -164,10 +171,12 @@ function CampaignMatchInner() {
       preferred_tier: form.preferred_tier,
       description: form.description,
       status: "active",
-    });
+    }).select("id").single();
 
     if (insertErr) {
       toast({ title: "Could not save campaign", description: insertErr.message, variant: "destructive" });
+    } else {
+      setCampaignId(created?.id ?? null);
     }
 
     const v2res = await runV2();
@@ -456,6 +465,16 @@ function CampaignMatchInner() {
                         ))}
                       </ul>
                     )}
+                    {UUID_RE.test(r.id) && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="rounded-2xl self-end"
+                        onClick={() => setInquiryFor(r)}
+                      >
+                        Send inquiry
+                      </Button>
+                    )}
                   </motion.article>
                 );
               })}
@@ -463,6 +482,13 @@ function CampaignMatchInner() {
           </section>
         )}
       </div>
+      <InquiryFormDialog
+        open={inquiryFor !== null}
+        onOpenChange={(v) => !v && setInquiryFor(null)}
+        influencerId={inquiryFor?.id ?? ""}
+        influencerName={inquiryFor?.name ?? ""}
+        campaign={{ id: campaignId, name: form.name }}
+      />
     </main>
   );
 }

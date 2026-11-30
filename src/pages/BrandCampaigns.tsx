@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, CalendarDays, Loader2, Plus, Sparkles, Tags } from "lucide-react";
+import { ArrowLeft, CalendarDays, Handshake, Loader2, Plus, Sparkles, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
@@ -61,9 +61,14 @@ function BrandCampaignsInner() {
             </div>
             <h1 className="text-3xl font-extrabold tracking-tight">My Campaigns</h1>
           </div>
-          <Button onClick={() => navigate("/campaign-match")} className="rounded-2xl">
-            <Plus className="w-4 h-4" /> New Campaign
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => navigate("/brand/bookings")} className="rounded-2xl">
+              <Handshake className="w-4 h-4" /> Collaborations
+            </Button>
+            <Button onClick={() => navigate("/campaign-match")} className="rounded-2xl">
+              <Plus className="w-4 h-4" /> New Campaign
+            </Button>
+          </div>
         </header>
 
         {loading || idsLoading ? (
