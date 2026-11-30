@@ -1,5 +1,5 @@
-import { Bell, Search } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { NotificationBell } from "@/components/NotificationBell";
 import { useUserIds } from "@/hooks/useUserIds";
 import { supabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
@@ -36,25 +36,16 @@ export const InfluencerNavbar = () => {
   return (
     <header className="sticky top-0 z-30 bg-background border-b border-border">
       <div className="h-16 px-6 flex items-center justify-between gap-4">
-        {/* Search */}
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search..."
-              className="w-full h-10 pl-10 pr-4 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
-            />
-          </div>
+        {/* Greeting (creators have nothing to search across the platform) */}
+        <div className="flex-1 min-w-0">
+          <p className="text-sm text-muted-foreground truncate">
+            {profile?.name ? <>Signed in as <span className="font-semibold text-foreground">{profile.name}</span></> : "Creator dashboard"}
+          </p>
         </div>
 
         {/* Right Section: Notifications + Avatar */}
         <div className="flex items-center gap-3">
-          {/* Notifications */}
-          <button className="relative w-10 h-10 rounded-full bg-card hover:bg-muted transition-colors flex items-center justify-center border border-border">
-            <Bell className="w-4 h-4 text-muted-foreground" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary"></span>
-          </button>
+          <NotificationBell role="influencer" />
 
           {/* Avatar */}
           <button

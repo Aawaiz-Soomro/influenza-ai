@@ -1,5 +1,6 @@
-import { Bell, Search } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Search } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { NotificationBell } from "@/components/NotificationBell";
 import { useUserIds } from "@/hooks/useUserIds";
 import { supabase } from "@/lib/supabase";
 import { useEffect, useState } from "react";
@@ -13,6 +14,8 @@ export const BrandNavbar = () => {
   const { brandId } = useUserIds();
   const [profile, setProfile] = useState<BrandProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchParams] = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
 
   useEffect(() => {
     let cancelled = false;
@@ -43,16 +46,18 @@ export const BrandNavbar = () => {
             <input
               type="text"
               placeholder="Search creators..."
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && query.trim()) navigate(`/brand/explore?q=${encodeURIComponent(query.trim())}`);
+              }}
               className="w-full h-10 pl-10 pr-4 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
             />
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <button className="relative w-10 h-10 rounded-full bg-card hover:bg-muted transition-colors flex items-center justify-center border border-border">
-            <Bell className="w-4 h-4 text-muted-foreground" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary"></span>
-          </button>
+          <NotificationBell role="brand" />
 
           <button
             onClick={() => navigate("/brand/profile")}

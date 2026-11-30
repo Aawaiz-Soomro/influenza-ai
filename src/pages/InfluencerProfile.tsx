@@ -7,6 +7,7 @@ import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CATEGORY_MAP } from "@/lib/categories";
 import { formatFollowers } from "@/lib/mock-data";
+import { RatingStars } from "@/components/RatingStars";
 import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
 import { InfluencerNavbar } from "@/components/influencer/InfluencerNavbar";
 
@@ -21,6 +22,9 @@ interface InfluencerRow {
   rate_per_post: number | null;
   instagram_handle: string | null;
   twitter_handle: string | null;
+  rating_avg: number | null;
+  rating_count: number | null;
+  follower_tier: string | null;
 }
 
 function nicheToCategory(niche?: string | null) {
@@ -49,7 +53,7 @@ function InfluencerProfileInner() {
       if (influencerId) {
         const { data } = await supabase
           .from("influencers")
-          .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, twitter_handle")
+          .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, twitter_handle, rating_avg, rating_count, follower_tier")
           .eq("id", influencerId)
           .maybeSingle();
         if (!cancelled && data) {
@@ -106,6 +110,14 @@ function InfluencerProfileInner() {
                   >
                     {inf.niche ?? cat.label}
                   </span>
+                  {inf.follower_tier && (
+                    <span className="inline-block mt-2 ml-2 px-3 py-1.5 rounded-full text-sm font-semibold border border-border text-muted-foreground">
+                      {inf.follower_tier}
+                    </span>
+                  )}
+                  <div className="mt-2">
+                    <RatingStars avg={inf.rating_avg} count={inf.rating_count} />
+                  </div>
                 </div>
               </div>
 

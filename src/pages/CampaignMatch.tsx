@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Loader2, Sparkles, Trophy } from "lucide-react";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -15,6 +15,7 @@ import { BrandSidebar } from "@/components/brand/BrandSidebar";
 import { BrandNavbar } from "@/components/brand/BrandNavbar";
 import { useMatchJob } from "@/hooks/useMatchJob";
 import { normalizeHandle, type MatchRow } from "@/lib/api";
+import { RatingStars } from "@/components/RatingStars";
 
 const AUDIENCES = ["Gen Z", "Millennials", "Parents", "Tech Enthusiasts", "Fitness Lovers", "Foodies"];
 const TIERS = ["Nano", "Micro", "Macro", "Mega"];
@@ -42,6 +43,8 @@ type MatchResult = {
   reasons?: string[];
   tier?: string | null;
   claimed?: boolean | null;
+  rating_avg?: number | null;
+  rating_count?: number;
 };
 
 const initial: FormState = {
@@ -103,9 +106,25 @@ async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
     });
   }
 
+  // star ratings of the matched creators (reputation from completed bookings)
+  const ids = rows
+    .map((r) => (r.influencer as InfluencerRow | undefined)?.id ?? byHandle.get(cleanName(r.username))?.id)
+    .filter((x): x is string | number => x != null)
+    .map(String);
+  const ratings = new Map<string, { avg: number | null; count: number }>();
+  if (ids.length > 0) {
+    const { data } = await supabase.from("influencers").select("id, rating_avg, rating_count").in("id", ids);
+    ((data ?? []) as { id: string; rating_avg: number | null; rating_count: number | null }[]).forEach((r) =>
+      ratings.set(String(r.id), { avg: r.rating_avg, count: r.rating_count ?? 0 }),
+    );
+  }
+
   return rows.map((row) => {
     const inf = (row.influencer as InfluencerRow | undefined) ?? byHandle.get(cleanName(row.username));
+    const rating = inf ? ratings.get(String(inf.id)) : undefined;
     return {
+      rating_avg: rating?.avg ?? null,
+      rating_count: rating?.count ?? 0,
       id: inf ? String(inf.id) : `ext:${row.username}`,
       name: inf?.name ?? row.username,
       niche: inf?.niche ?? row.content_category,
@@ -129,6 +148,8 @@ function CampaignMatchInner() {
   const [form, setForm] = useState<FormState>(initial);
   const [submitting, setSubmitting] = useState(false);
   const [results, setResults] = useState<MatchResult[] | null>(null);
+  const [notice, setNotice] = useState<string | null>(null); // why no matches could be shown
+  const savedId = useRef<string | null>(null);
 
   const update = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -200,7 +221,8 @@ function CampaignMatchInner() {
       return;
     }
 
-    const matches: MatchResult[] = (rows ?? []).map((r: any) => ({
+    type QuickRow = { id: string; name: string; niche: string; avatar_url: string | null; engagement_rate: number | null; rate_per_post: number | null; similarity: number };
+    const matches: MatchResult[] = ((rows ?? []) as QuickRow[]).map((r) => ({
       id: String(r.id),
       name: r.name,
       niche: r.niche,
@@ -209,8 +231,14 @@ function CampaignMatchInner() {
       rate_per_post: r.rate_per_post != null ? Number(r.rate_per_post) : null,
       match_score: toPercent(r.similarity),
     }));
-    setResults(matches);
-    toast({ title: "Showing quick matches", description: why });
+    if (matches.length === 0) {
+      // nothing to show: say why instead of an empty "Top 0 matches"
+      setResults(null);
+      setNotice(why);
+    } else {
+      setResults(matches);
+      toast({ title: "Showing quick matches", description: why });
+    }
     setSubmitting(false);
   };
 
@@ -271,6 +299,7 @@ function CampaignMatchInner() {
     if (busy) return;
     setSubmitting(true);
     setResults(null);
+    setNotice(null);
 
     const maxBudget = form.max_budget.trim() ? Number(form.max_budget) : null;
 
@@ -284,13 +313,16 @@ function CampaignMatchInner() {
       description: form.description,
       status: "active",
     };
-    const { data: created, error: insertErr } = existingId
-      ? await supabase.from("campaigns").update(fields).eq("id", existingId).eq("brand_id", brandId).select("id").single()
+    // an existing campaign (from My Campaigns, or saved by an earlier try on this page) is updated, never duplicated
+    const targetId = existingId ?? savedId.current;
+    const { data: created, error: insertErr } = targetId
+      ? await supabase.from("campaigns").update(fields).eq("id", targetId).eq("brand_id", brandId).select("id").single()
       : await supabase.from("campaigns").insert(fields).select("id").single();
 
     if (insertErr) {
       toast({ title: "Could not save campaign", description: insertErr.message, variant: "destructive" });
     } else if (created?.id) {
+      savedId.current = String(created.id);
       rememberCampaign(String(created.id));
     }
 
@@ -537,6 +569,20 @@ function CampaignMatchInner() {
           </div>
         )}
 
+        {!busy && !results && notice && (
+          <div className="tile p-8 mt-8 flex flex-col items-center text-center gap-2">
+            <p className="font-semibold">No matches yet</p>
+            <p className="text-sm text-muted-foreground max-w-md">{notice}</p>
+            <p className="text-xs text-muted-foreground max-w-md">
+              The AI server sleeps when it is not used and can take a minute or two to wake up. Your campaign is saved, so
+              you can try again now or later from My Campaigns.
+            </p>
+            <Button className="rounded-2xl mt-2" onClick={() => void handleSubmit()}>
+              <Sparkles className="w-4 h-4" /> Try again
+            </Button>
+          </div>
+        )}
+
         {results && (
           <section className="mt-10">
             <div className="flex items-center gap-2 mb-1">
@@ -584,6 +630,9 @@ function CampaignMatchInner() {
                         <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30">
                           Not on the platform yet
                         </span>
+                      )}
+                      {!!r.rating_count && (
+                        <div className="mt-1"><RatingStars avg={r.rating_avg} count={r.rating_count} size="xs" /></div>
                       )}
                       {(r.reasons?.length ? r.reasons.slice(0, 3) : r.reason ? [r.reason] : []).map((t, j) => (
                         <p key={j} className="text-[11px] text-muted-foreground mt-1 line-clamp-2">• {t}</p>

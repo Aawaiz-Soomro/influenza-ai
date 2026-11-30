@@ -15,6 +15,8 @@ export interface Influencer {
   tier?: string | null;
   claimed?: boolean;
   ratePerPost?: number | null;
+  ratingAvg?: number | null;
+  ratingCount?: number;
 }
 
 function mapNicheToCategory(niche: string): CategoryKey {
@@ -33,7 +35,7 @@ function mapNicheToCategory(niche: string): CategoryKey {
 type Row = {
   id: string; name: string | null; niche: string | null; follower_count: number | null; following_count: number | null;
   post_count: number | null; engagement_rate: number | null; avatar_url: string | null; follower_tier: string | null;
-  is_claimed: boolean | null; rate_per_post: number | null;
+  is_claimed: boolean | null; rate_per_post: number | null; rating_avg: number | null; rating_count: number | null;
 };
 
 const mapRow = (row: Row, index: number): Influencer => ({
@@ -49,6 +51,8 @@ const mapRow = (row: Row, index: number): Influencer => ({
   tier: row.follower_tier,
   claimed: !!row.is_claimed,
   ratePerPost: row.rate_per_post,
+  ratingAvg: row.rating_avg,
+  ratingCount: row.rating_count ?? 0,
 });
 
 export interface InfluencerQuery {
@@ -58,6 +62,9 @@ export interface InfluencerQuery {
   direction?: "high" | "low";
   limit?: number;                  // the table holds ~33.5k creators: always fetch one page, never all
   claimedFirst?: boolean;          // creators on the platform (bookable) before unclaimed profiles
+  tier?: string | null;            // Nano / Micro / Macro / Mega
+  maxPrice?: number | null;        // basic package (rate_per_post) at most this, PKR
+  bookableOnly?: boolean;          // only creators who joined the platform
 }
 
 /**
@@ -66,7 +73,10 @@ export interface InfluencerQuery {
  * Profiles in the dataset's uncategorised "other" group are left out of browsing (the AI matcher still ranks them).
  */
 export const useInfluencers = (q: InfluencerQuery = {}) => {
-  const { search = "", category = null, sortBy = "followers", direction = "high", limit = 60, claimedFirst = true } = q;
+  const {
+    search = "", category = null, sortBy = "followers", direction = "high", limit = 60, claimedFirst = true,
+    tier = null, maxPrice = null, bookableOnly = false,
+  } = q;
   const [data, setData] = useState<Influencer[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -81,12 +91,17 @@ export const useInfluencers = (q: InfluencerQuery = {}) => {
       let query = supabase
         .from("influencers")
         .select(
-          "id, name, niche, follower_count, following_count, post_count, engagement_rate, avatar_url, follower_tier, is_claimed, rate_per_post",
+          "id, name, niche, follower_count, following_count, post_count, engagement_rate, avatar_url, follower_tier, is_claimed, rate_per_post, rating_avg, rating_count",
           { count: "exact" },
         )
         .neq("niche", "other")
-        .gte("follower_count", 1000); // skips rows without follower data and empty test accounts
+        .gte("follower_count", 1000) // skips rows without follower data and empty test accounts
+        // dataset noise: an engagement above 30% is not realistic (165 of 33.5k profiles), keep them out of browsing
+        .or("engagement_rate.is.null,engagement_rate.lte.30");
       if (category) query = query.ilike("niche", `%${category}%`);
+      if (tier) query = query.eq("follower_tier", tier);
+      if (maxPrice) query = query.gt("rate_per_post", 0).lte("rate_per_post", maxPrice);
+      if (bookableOnly) query = query.eq("is_claimed", true);
       const term = search.trim().replace(/[%,()]/g, " ").trim();
       if (term) query = query.or(`name.ilike.%${term}%,instagram_handle.ilike.%${term}%,niche.ilike.%${term}%`);
       if (claimedFirst) query = query.order("is_claimed", { ascending: false });
@@ -111,7 +126,7 @@ export const useInfluencers = (q: InfluencerQuery = {}) => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [search, category, sortBy, direction, limit, claimedFirst]);
+  }, [search, category, sortBy, direction, limit, claimedFirst, tier, maxPrice, bookableOnly]);
 
   return { data, total, loading, error };
 };

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Home, User, FolderKanban, Sparkles, Wand2, L
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
+import { MobileNav } from "@/components/MobileNav";
 
 const MENU_ITEMS = [
   { label: "Home", path: "/brand/dashboard", icon: Home },
@@ -26,7 +27,7 @@ export const BrandSidebar = () => {
   return (
     <>
       <aside
-        className={`fixed left-0 top-0 h-screen bg-card border-r border-border transition-all duration-300 z-40 ${
+        className={`hidden md:flex md:flex-col fixed left-0 top-0 h-screen bg-card border-r border-border transition-all duration-300 z-40 ${
           open ? "w-64" : "w-20"
         }`}
       >
@@ -82,14 +83,17 @@ export const BrandSidebar = () => {
 
       <button
         onClick={() => setOpen((v) => !v)}
-        className="fixed left-4 top-20 z-50 flex items-center justify-center"
+        className="hidden md:flex fixed left-4 top-20 z-50 items-center justify-center"
       >
         <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg hover:opacity-90 transition-opacity">
           {open ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
         </div>
       </button>
 
-      <div className={`transition-all duration-300 ${open ? "w-64" : "w-20"}`} />
+      <div className={`hidden md:block shrink-0 transition-all duration-300 ${open ? "w-64" : "w-20"}`} />
+
+      {/* Phones: bottom tab bar instead of the sidebar */}
+      <MobileNav items={MENU_ITEMS} onLogout={handleLogout} />
     </>
   );
 };

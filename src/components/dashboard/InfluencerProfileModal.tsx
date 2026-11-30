@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
-import { X, Instagram, Youtube, Twitter, Music2, Users, TrendingUp, DollarSign } from "lucide-react";
+import { X, Instagram, Youtube, Twitter, Music2, Users, TrendingUp, DollarSign, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
 import { CATEGORY_MAP, type CategoryKey } from "@/lib/categories";
 import { formatFollowers } from "@/lib/mock-data";
 import { InquiryFormDialog } from "./InquiryFormDialog";
+import { RatingStars } from "@/components/RatingStars";
+import { useRole } from "@/hooks/useRole";
 
 interface InfluencerRow {
   id: string;
@@ -23,6 +25,8 @@ interface InfluencerRow {
   twitter_handle: string | null;
   is_claimed?: boolean | null;
   follower_tier?: string | null;
+  rating_avg?: number | null;
+  rating_count?: number | null;
 }
 
 interface PackageRow {
@@ -45,6 +49,25 @@ function nicheToCategory(niche?: string | null): CategoryKey {
   return "fashion";
 }
 
+interface ReviewRow {
+  id: string;
+  rating: number;
+  comment: string | null;
+  influencer_reply: string | null;
+  created_at: string;
+  brand_name: string | null;
+  booking_title: string | null;
+}
+
+/** Packages (cheapest first) and the latest reviews of one creator. Reviews are visible to signed-in users. */
+async function loadExtras(id: string): Promise<{ packages: PackageRow[]; reviews: ReviewRow[] }> {
+  const [pkgs, revs] = await Promise.all([
+    supabase.from("influencer_packages").select("id, tier, name, price, delivery_days").eq("influencer_id", id).order("price", { ascending: true }),
+    supabase.rpc("influencer_reviews", { p_influencer_id: id, p_limit: 5 }),
+  ]);
+  return { packages: (pkgs.data as PackageRow[]) ?? [], reviews: (revs.data as ReviewRow[]) ?? [] };
+}
+
 interface ModalProps {
   /** Controlled mode: open modal for this influencer id (used by BrandExplore). */
   influencerId?: string;
@@ -60,7 +83,9 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
   const [loading, setLoading] = useState(false);
   const [inf, setInf] = useState<InfluencerRow | null>(null);
   const [packages, setPackages] = useState<PackageRow[]>([]);
+  const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [inquiryOpen, setInquiryOpen] = useState(false);
+  const { role } = useRole();
   
 
   // Controlled mode: load by id
@@ -74,18 +99,16 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
       setPackages([]);
       const { data: row } = await supabase
         .from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier")
+        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier, rating_avg, rating_count")
         .eq("id", influencerId)
         .maybeSingle();
       if (cancelled) return;
       if (row) {
         setInf(row as InfluencerRow);
-        const { data: pkgs } = await supabase
-          .from("influencer_packages")
-          .select("id, tier, name, price, delivery_days")
-          .eq("influencer_id", influencerId);
+        const extras = await loadExtras((row as InfluencerRow).id);
         if (cancelled) return;
-        setPackages((pkgs as PackageRow[]) ?? []);
+        setPackages(extras.packages);
+        setReviews(extras.reviews);
       }
       setLoading(false);
     })();
@@ -111,20 +134,22 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
       setLoading(true);
       setInf(null);
       setPackages([]);
+      setReviews([]);
 
-      const { data: row } = await supabase
+      // names are not unique among 33.5k creators: prefer the one on the platform
+      const { data: rows } = await supabase
         .from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier")
+        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier, rating_avg, rating_count")
         .eq("name", username)
-        .maybeSingle();
+        .order("is_claimed", { ascending: false })
+        .limit(1);
+      const row = (rows ?? [])[0] as InfluencerRow | undefined;
 
       if (row) {
-        setInf(row as InfluencerRow);
-        const { data: pkgs } = await supabase
-          .from("influencer_packages")
-          .select("id, tier, name, price, delivery_days")
-          .eq("influencer_id", (row as InfluencerRow).id);
-        setPackages((pkgs as PackageRow[]) ?? []);
+        setInf(row);
+        const extras = await loadExtras(row.id);
+        setPackages(extras.packages);
+        setReviews(extras.reviews);
       }
       setLoading(false);
     };
@@ -203,6 +228,14 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
                       >
                         {inf.niche ?? cat.label}
                       </span>
+                      {inf.follower_tier && (
+                        <span className="inline-flex items-center mt-2 ml-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-border text-muted-foreground">
+                          {inf.follower_tier}
+                        </span>
+                      )}
+                      <div className="mt-2">
+                        <RatingStars avg={inf.rating_avg} count={inf.rating_count} />
+                      </div>
                     </div>
                   </div>
 
@@ -261,15 +294,41 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
                     )}
                   </div>
 
-                  {/* Actions */}
-                  <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                    <Button
-                      onClick={() => setInquiryOpen(true)}
-                      className="rounded-2xl flex-1 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground"
-                    >
-                      Send Inquiry
-                    </Button>
-                  </div>
+                  {/* Reviews from brands (completed bookings only) */}
+                  {reviews.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">Reviews from brands</h3>
+                      <ul className="space-y-2">
+                        {reviews.map((r) => (
+                          <li key={r.id} className="bg-muted/40 rounded-xl p-3 border border-border/40 text-sm">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-semibold">{r.brand_name ?? "A brand"}</span>
+                              <span className="inline-flex items-center gap-0.5 text-amber-500">
+                                {[1, 2, 3, 4, 5].map((n) => (
+                                  <Star key={n} className={`w-3.5 h-3.5 ${n <= r.rating ? "fill-current" : "opacity-30"}`} />
+                                ))}
+                              </span>
+                            </div>
+                            {r.booking_title && <div className="text-[11px] text-muted-foreground">{r.booking_title}</div>}
+                            {r.comment && <p className="mt-1">{r.comment}</p>}
+                            {r.influencer_reply && <p className="mt-1 text-xs text-muted-foreground">Creator's reply: {r.influencer_reply}</p>}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Actions: only brands (or visitors, who are asked to log in) send requests */}
+                  {role !== "influencer" && (
+                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                      <Button
+                        onClick={() => setInquiryOpen(true)}
+                        className="rounded-2xl flex-1 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground"
+                      >
+                        Send Inquiry
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
             </motion.div>

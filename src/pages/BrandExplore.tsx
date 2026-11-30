@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { RatingStars } from "@/components/RatingStars";
 import { Search, Loader2, ArrowUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,24 +17,34 @@ type SortDirection = "high" | "low";
 function BrandExploreInner() {
   useEffect(() => { document.title = "Explore | MatchEngine"; }, []);
 
-  const [searchTerm, setSearchTerm] = useState("");
+  // ?q= comes from the search box in the top bar
+  const [searchParams] = useSearchParams();
+  const [searchTerm, setSearchTerm] = useState(searchParams.get("q") ?? "");
+  useEffect(() => { setSearchTerm(searchParams.get("q") ?? ""); }, [searchParams]);
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(null);
-  const [sortBy, setSortBy] = useState<"followers" | "engagement">("engagement");
+  const [sortBy, setSortBy] = useState<"followers" | "engagement">("followers");
   const [sortDirection, setSortDirection] = useState<SortDirection>("high");
+  const [tier, setTier] = useState<string | null>(null);
+  const [maxPrice, setMaxPrice] = useState("");
+  const [bookableOnly, setBookableOnly] = useState(false);
   const [displayCount, setDisplayCount] = useState(9);
   const [selectedInfluencerId, setSelectedInfluencerId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  // Search, category, sort and paging run in the database (the table holds ~33.5k creators).
+  // Search, filters, sort and paging run in the database (the table holds ~33.5k creators).
+  // Creators already on the platform (bookable now) are listed first.
   const { data: filtered, total, loading } = useInfluencers({
     search: searchTerm,
     category: selectedCategory,
     sortBy,
     direction: sortDirection,
     limit: displayCount,
-    claimedFirst: false,
+    claimedFirst: true,
+    tier,
+    maxPrice: Number(maxPrice) > 0 ? Number(maxPrice) : null,
+    bookableOnly,
   });
-  useEffect(() => { setDisplayCount(9); }, [searchTerm, selectedCategory, sortBy, sortDirection]);
+  useEffect(() => { setDisplayCount(9); }, [searchTerm, selectedCategory, sortBy, sortDirection, tier, maxPrice, bookableOnly]);
 
   const displayed = filtered;
 
@@ -122,9 +134,48 @@ function BrandExploreInner() {
               </div>
             </section>
 
+            {/* Business filters */}
+            <section className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground mr-1">Size</span>
+              {[null, "Nano", "Micro", "Macro", "Mega"].map((t) => (
+                <button
+                  key={t ?? "any"}
+                  type="button"
+                  onClick={() => setTier(t)}
+                  aria-pressed={tier === t}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                    tier === t ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:border-primary/50"
+                  }`}
+                >
+                  {t ?? "Any"}
+                </button>
+              ))}
+              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-3 mr-1">Max price</span>
+              <input
+                type="number"
+                min={0}
+                placeholder="PKR"
+                value={maxPrice}
+                onChange={(e) => setMaxPrice(e.target.value)}
+                className="w-28 h-8 px-3 rounded-full bg-card border border-border text-xs outline-none focus:border-primary"
+              />
+              <button
+                type="button"
+                onClick={() => setBookableOnly((v) => !v)}
+                aria-pressed={bookableOnly}
+                className={`ml-3 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  bookableOnly ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:border-primary/50"
+                }`}
+              >
+                On the platform only
+              </button>
+            </section>
+
             {/* Grid */}
             <section>
-              <p className="text-sm text-muted-foreground mb-4">{total.toLocaleString()} creators</p>
+              <p className="text-sm text-muted-foreground mb-4">
+                {total.toLocaleString()} creators{!bookableOnly ? " · creators on the platform (bookable now) are listed first" : ""}
+              </p>
 
               {loading && displayed.length === 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -178,6 +229,14 @@ function BrandExploreInner() {
                                   Unclaimed
                                 </span>
                               )}
+                              {inf.claimed && (
+                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 mt-1">
+                                  Bookable
+                                </span>
+                              )}
+                              <div className="mt-1.5">
+                                <RatingStars avg={inf.ratingAvg} count={inf.ratingCount} size="xs" showEmpty={false} />
+                              </div>
                             </div>
                           </div>
                           
