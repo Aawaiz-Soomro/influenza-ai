@@ -1,18 +1,12 @@
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight, Loader2, Sparkles, Trophy } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Check, Loader2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
-import { formatFollowers } from "@/lib/mock-data";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
-import { BrandNavbar } from "@/components/brand/BrandNavbar";
+import { InfluencerProfileModal } from "@/components/dashboard/InfluencerProfileModal";
 import { useMatchJob } from "@/hooks/useMatchJob";
 import { normalizeHandle, type MatchRow } from "@/lib/api";
 import { RatingStars } from "@/components/RatingStars";
@@ -141,10 +135,8 @@ async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
 }
 
 function CampaignMatchInner() {
-  useEffect(() => { document.title = "Campaign Match | Influenza"; }, []);
+  useEffect(() => { document.title = "AI matching | Influenza"; }, []);
   const { brandId, loading: idsLoading } = useUserIds();
-  const navigate = useNavigate();
-  const [step, setStep] = useState(1);
   const [form, setForm] = useState<FormState>(initial);
   const [submitting, setSubmitting] = useState(false);
   const [results, setResults] = useState<MatchResult[] | null>(null);
@@ -157,29 +149,68 @@ function CampaignMatchInner() {
 
   const update = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  // ?campaign=<id>: run the AI for a campaign that already exists (from My Campaigns) instead of creating a new one
+  // ?campaign=<id>: open a campaign that already exists (from Home or Campaigns): fill the brief, show its
+  // last saved shortlist, and re-run the AI for it instead of creating a new one.
   const [searchParams] = useSearchParams();
   const existingId = searchParams.get("campaign");
+  const [savedAt, setSavedAt] = useState<string | null>(null); // results on screen are the saved ones from this time
   useEffect(() => {
     if (!brandId || !existingId) return;
-    supabase
-      .from("campaigns")
-      .select("name, brand_instagram, max_budget, target_audience, preferred_tier, description")
-      .eq("id", existingId)
-      .eq("brand_id", brandId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!data) return;
-        setForm((f) => ({
-          ...f,
-          name: data.name ?? "",
-          brand_instagram: data.brand_instagram || f.brand_instagram,
-          max_budget: data.max_budget ? String(data.max_budget) : "",
-          target_audience: Array.isArray(data.target_audience) ? data.target_audience : [],
-          preferred_tier: data.preferred_tier && data.preferred_tier !== "any" ? data.preferred_tier : "",
-          description: data.description ?? "",
-        }));
-      });
+    let cancelled = false;
+    (async () => {
+      const { data } = await supabase
+        .from("campaigns")
+        .select("name, brand_instagram, max_budget, target_audience, preferred_tier, description, match_results, matched_at")
+        .eq("id", existingId)
+        .eq("brand_id", brandId)
+        .maybeSingle();
+      if (!data || cancelled) return;
+      setForm((f) => ({
+        ...f,
+        name: data.name ?? "",
+        brand_instagram: data.brand_instagram || f.brand_instagram,
+        max_budget: data.max_budget ? String(data.max_budget) : "",
+        target_audience: Array.isArray(data.target_audience) ? data.target_audience : [],
+        preferred_tier: data.preferred_tier && data.preferred_tier !== "any" ? data.preferred_tier : "",
+        description: data.description ?? "",
+      }));
+
+      type Saved = { influencer_id: string | null; username: string; match_score: number; reason: string | null };
+      const saved = (Array.isArray(data.match_results) ? data.match_results : []) as Saved[];
+      if (saved.length === 0) return;
+      const ids = saved.map((m) => m.influencer_id).filter((x): x is string => !!x);
+      const { data: rows } = ids.length
+        ? await supabase
+            .from("influencers")
+            .select("id, name, niche, avatar_url, engagement_rate, rate_per_post, is_claimed, follower_tier, rating_avg, rating_count")
+            .in("id", ids)
+        : { data: [] };
+      if (cancelled) return;
+      type Row = InfluencerRow & { rating_avg: number | null; rating_count: number | null };
+      const byId = new Map(((rows ?? []) as Row[]).map((r) => [String(r.id), r]));
+      setResults((current) =>
+        current ??
+        saved.map((m) => {
+          const inf = m.influencer_id ? byId.get(m.influencer_id) : undefined;
+          return {
+            id: inf ? String(inf.id) : `ext:${m.username}`,
+            name: inf?.name ?? m.username,
+            niche: inf?.niche ?? "",
+            avatar_url: inf?.avatar_url ?? null,
+            engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
+            rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
+            match_score: Number(m.match_score) || 0,
+            reason: m.reason ?? undefined,
+            tier: inf?.follower_tier ?? null,
+            claimed: inf ? !!inf.is_claimed : null,
+            rating_avg: inf?.rating_avg ?? null,
+            rating_count: inf?.rating_count ?? 0,
+          };
+        }),
+      );
+      setSavedAt(data.matched_at ?? null);
+    })();
+    return () => { cancelled = true; };
   }, [brandId, existingId]);
 
   useEffect(() => {
@@ -205,9 +236,7 @@ function CampaignMatchInner() {
 
   const step1Valid = form.name.trim() && normalizeHandle(form.brand_instagram);
   const hasBudget = form.max_budget.trim() !== "" && Number(form.max_budget) > 0;
-  const step2Valid = true;
-
-  const next = () => setStep((s) => Math.min(3, s + 1));
+  const [openId, setOpenId] = useState<string | null>(null);
 
   const job = useMatchJob();
   const busy = submitting || job.status === "starting" || job.status === "running";
@@ -284,7 +313,7 @@ function CampaignMatchInner() {
           return;
         }
       }
-      toast({ title: "Campaign launched", description: "Top creator matches are ready below and saved to My Campaigns." });
+      toast({ title: "Campaign launched", description: "Your shortlist is ready and saved to Campaigns." });
     })();
     return () => {
       cancelled = true;
@@ -310,6 +339,7 @@ function CampaignMatchInner() {
     setResults(null);
     setClassifierResults(null);
     setNotice(null);
+    setSavedAt(null);
 
     const maxBudget = form.max_budget.trim() ? Number(form.max_budget) : null;
 
@@ -351,377 +381,256 @@ function CampaignMatchInner() {
     });
   };
 
-  const scoreColor = (s: number) =>
-    s > 80 ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-      : s >= 60 ? "bg-yellow-500/20 text-yellow-300 border-yellow-500/40"
-      : "bg-red-500/20 text-red-300 border-red-500/40";
+  // Which of the three progress steps the backend is on ("waiting in queue" / "loading models" -> 0, ...).
+  const stageIndex = /scrap/i.test(job.stage) ? 1 : /rank|done/i.test(job.stage) ? 2 : 0;
+  const handle = normalizeHandle(form.brand_instagram);
+  const steps = ["Getting the AI ready", `Reading @${handle || "your brand"}'s Instagram`, "Ranking 33,546 creators"];
+  const shown = mode === "classifier" && classifierResults ? classifierResults : results;
+  // re-ranker scores cluster just under 100, so keep two decimals there or every row reads "100%"
+  const pct = (s: number) => (s >= 99.5 ? s.toFixed(2) : String(Math.round(s)));
 
   if (idsLoading) {
     return (
-      <main className="min-h-screen mesh-bg flex items-center justify-center">
+      <main className="min-h-screen bg-background flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
       </main>
     );
   }
 
+  const field = "w-full h-11 rounded-xl border-[1.5px] border-border bg-background px-3.5 text-[14.5px] outline-none focus:border-foreground transition-colors";
+  const chip = (on: boolean) =>
+    `h-[34px] px-3.5 rounded-full border-[1.5px] text-[13px] font-semibold transition-colors ${
+      on ? "bg-foreground border-foreground text-background" : "bg-white border-border text-muted-foreground hover:text-foreground"
+    }`;
+  const lbl = "block text-[12.5px] font-bold mb-[7px]";
+  const panel = "bg-white rounded-[22px] min-h-[460px] flex flex-col items-center justify-center text-center p-10 text-muted-foreground";
+  const faces = ["1534528741775-53994a69daeb", "1507003211169-0a1dd7228f2d", "1616639943825-e0fbad20a3d3", "1500648767791-00dcc994a43e", "1544005313-94ddf0286df2"];
+
   return (
-    <div className="flex min-h-screen bg-background">
-    <BrandSidebar />
-    <main className="flex-1 flex flex-col">
-    <BrandNavbar />
-    <div className="flex-1 px-4 py-10 md:px-10">
-      <div className="max-w-4xl mx-auto">
-        <header className="mb-8 text-center">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold mb-3">
-            <Sparkles className="w-3.5 h-3.5" /> Campaign Match
+    <div className="flex min-h-screen bg-background text-foreground">
+      <BrandSidebar />
+      <main className="flex-1 min-w-0 px-4 py-7 lg:px-11 lg:py-10 grid gap-8 xl:grid-cols-[340px_minmax(0,1fr)] items-start">
+        {/* Brief */}
+        <form
+          onSubmit={(e) => { e.preventDefault(); void handleSubmit(); }}
+          className="bg-white rounded-[22px] p-6 xl:sticky xl:top-6"
+        >
+          <h1 className="font-serif font-medium text-[30px] leading-[1.1] tracking-[-0.03em] mb-5">
+            {existingId ? "Re-run matching" : "New match"}
+          </h1>
+
+          <div className="mb-4">
+            <label className={lbl} htmlFor="m-name">Campaign</label>
+            <input id="m-name" className={field} required value={form.name} onChange={(e) => update("name", e.target.value)} placeholder="Summer Glow 2026" />
           </div>
-          <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight">Find your perfect creators</h1>
-          <p className="text-muted-foreground mt-2 text-sm">Tell us about your campaign and we'll match the top influencers.</p>
-        </header>
-
-        {/* Progress */}
-        <div className="tile p-5 mb-6">
-          <div className="flex items-center justify-between mb-3">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="flex-1 flex items-center">
-                <div
-                  className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-colors ${
-                    step >= n ? "bg-primary text-primary-foreground border-primary" : "bg-muted text-muted-foreground border-border"
-                  }`}
-                >
-                  {step > n ? <Check className="w-4 h-4" /> : n}
-                </div>
-                {n < 3 && (
-                  <div className={`flex-1 h-1 mx-2 rounded-full ${step > n ? "bg-primary" : "bg-muted"}`} />
-                )}
-              </div>
-            ))}
+          <div className="mb-4">
+            <label className={lbl} htmlFor="m-ig">Your Instagram</label>
+            <input id="m-ig" className={field} required value={form.brand_instagram} onChange={(e) => update("brand_instagram", e.target.value)} placeholder="@yourbrand" />
           </div>
-          <div className="flex justify-between text-xs text-muted-foreground font-medium">
-            <span>Basics</span>
-            <span>Targeting</span>
-            <span>Review</span>
+          <div className="mb-4 grid grid-cols-2 gap-3">
+            <div>
+              <label className={lbl} htmlFor="m-budget">Budget / creator</label>
+              <input id="m-budget" className={field} type="number" min={0} value={form.max_budget} onChange={(e) => update("max_budget", e.target.value)} placeholder="PKR" />
+            </div>
+            <div>
+              <label className={lbl} htmlFor="m-eng">Min. engagement</label>
+              <input id="m-eng" className={field} type="number" min={0} step="0.1" value={form.min_engagement} onChange={(e) => update("min_engagement", e.target.value)} placeholder="%" />
+            </div>
           </div>
-        </div>
-
-        {/* Form */}
-        <div className="tile p-6 md:p-8">
-          <AnimatePresence mode="wait">
-            {step === 1 && (
-              <motion.div key="s1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-5">
-                <h2 className="text-xl font-bold">Campaign Basics</h2>
-                <div className="space-y-2">
-                  <Label>Campaign name</Label>
-                  <Input value={form.name} onChange={(e) => update("name", e.target.value)} placeholder="Summer Glow 2026" />
-                </div>
-                <div className="space-y-2">
-                  <Label>Brand Instagram handle (prefilled from Profile)</Label>
-                  <Input value={form.brand_instagram} onChange={(e) => update("brand_instagram", e.target.value)} placeholder="@yourbrand" />
-                  <p className="text-xs text-muted-foreground">The AI match scrapes this account. Changing it here does not change your Profile.</p>
-                </div>
-                <div className="space-y-2">
-                  <Label>Max budget per creator (PKR, optional)</Label>
-                  <Input type="number" min={0} value={form.max_budget} onChange={(e) => update("max_budget", e.target.value)} placeholder="20000" />
-                  <p className="text-xs text-muted-foreground">Only creators whose basic package fits this budget are matched.</p>
-                </div>
-              </motion.div>
-            )}
-
-            {step === 2 && (
-              <motion.div key="s2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-5">
-                <h2 className="text-xl font-bold">Targeting</h2>
-                <div className="space-y-2">
-                  <Label>Target audience</Label>
-                  <div className="flex flex-wrap gap-2">
-                    {AUDIENCES.map((a) => {
-                      const on = form.target_audience.includes(a);
-                      return (
-                        <button
-                          key={a}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => toggleAudience(a)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                            on
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "bg-muted/40 text-muted-foreground border-border hover:border-primary/50"
-                          }`}
-                        >
-                          {a}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Preferred influencer tier</Label>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    {TIERS.map((t) => {
-                      const on = form.preferred_tier === t;
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => update("preferred_tier", on ? "" : t)}
-                          className={`px-3 py-2 rounded-2xl text-sm font-semibold border transition-colors ${
-                            on
-                              ? "bg-primary text-primary-foreground border-primary"
-                              : "bg-muted/40 text-foreground border-border hover:border-primary/50"
-                          }`}
-                        >
-                          {t}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <p className="text-xs text-muted-foreground -mt-3">
-                  Nano under 10k followers · Micro 10k–100k · Macro 100k–1M · Mega 1M+
-                </p>
-                <div className="grid md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label>Minimum engagement % (optional)</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      step="0.1"
-                      value={form.min_engagement}
-                      onChange={(e) => update("min_engagement", e.target.value)}
-                      placeholder="e.g. 3"
-                    />
-                    <p className="text-xs text-muted-foreground">(median likes + comments) ÷ followers. Platform median ≈ 3.1%.</p>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Who to match</Label>
-                    <button
-                      type="button"
-                      aria-pressed={form.registered_only}
-                      onClick={() => update("registered_only", !form.registered_only)}
-                      className={`w-full px-3 py-2 rounded-2xl text-sm font-semibold border text-left transition-colors ${
-                        form.registered_only
-                          ? "bg-primary text-primary-foreground border-primary"
-                          : "bg-muted/40 text-foreground border-border hover:border-primary/50"
-                      }`}
-                    >
-                      {form.registered_only ? "Only creators on the platform (bookable now)" : "All 33.5k creators (incl. not yet on the platform)"}
-                    </button>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Campaign description</Label>
-                  <Textarea
-                    rows={5}
-                    value={form.description}
-                    onChange={(e) => update("description", e.target.value)}
-                    placeholder="Describe your goals, deliverables, and creative direction..."
-                  />
-                </div>
-              </motion.div>
-            )}
-
-            {step === 3 && (
-              <motion.div key="s3" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-5">
-                <h2 className="text-xl font-bold">Review</h2>
-                <div className="bg-muted/30 rounded-2xl p-5 space-y-3 border border-border/40">
-                  <SummaryRow label="Campaign" value={form.name} />
-                  <SummaryRow label="Brand IG" value={form.brand_instagram} />
-                  <SummaryRow label="Max budget" value={hasBudget ? `PKR ${Number(form.max_budget).toLocaleString()}` : "No limit"} />
-                  <SummaryRow label="Audience" value={form.target_audience.join(", ") || "—"} />
-                  <SummaryRow label="Tier" value={form.preferred_tier || "Any"} />
-                  <SummaryRow label="Min engagement" value={form.min_engagement.trim() ? `${form.min_engagement}%` : "Any"} />
-                  <SummaryRow label="Creators" value={form.registered_only ? "Only on the platform" : "All (incl. not yet on the platform)"} />
-                  <SummaryRow label="Description" value={form.description || "—"} />
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Nav */}
-          <div className="flex items-center justify-between mt-8">
-            <Button
-              variant="ghost"
-              disabled={submitting}
-              className="rounded-2xl"
-              onClick={() => (step > 1 ? setStep(step - 1) : navigate(-1))}
-            >
-              <ChevronLeft className="w-4 h-4" /> Back
-            </Button>
-            {step < 3 ? (
-              <Button
-                onClick={next}
-                disabled={(step === 1 && !step1Valid) || (step === 2 && !step2Valid)}
-                className="rounded-2xl"
-              >
-                Next <ChevronRight className="w-4 h-4" />
-              </Button>
-            ) : (
-              <Button onClick={handleSubmit} disabled={submitting} className="rounded-2xl">
-                {submitting ? <><Loader2 className="w-4 h-4 animate-spin" /> Matching...</> : <>Launch & Match <Sparkles className="w-4 h-4" /></>}
-              </Button>
-            )}
+          <div className="mb-4">
+            <span className={lbl}>Creator size</span>
+            <div className="flex flex-wrap gap-1.5">
+              {TIERS.map((t) => (
+                <button key={t} type="button" aria-pressed={form.preferred_tier === t}
+                  onClick={() => update("preferred_tier", form.preferred_tier === t ? "" : t)} className={chip(form.preferred_tier === t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11.5px] text-muted-foreground mt-1.5">Nano &lt;10k · Micro 10k–100k · Macro 100k–1M · Mega 1M+</p>
           </div>
-        </div>
-
-        {/* Results */}
-        {busy && !results && (
-          <div className="tile p-10 mt-8 flex flex-col items-center text-center">
-            <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
-            <p className="text-sm font-medium">{job.stage || "Finding your top creator matches..."}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              First run for a brand can take a few minutes. You can leave this page and come back.
-            </p>
-            {(job.status === "starting" || job.status === "running") && (
-              <Button variant="ghost" size="sm" className="mt-4 rounded-2xl" onClick={() => void job.cancel()}>
-                Cancel
-              </Button>
-            )}
+          <div className="mb-4">
+            <span className={lbl}>Audience</span>
+            <div className="flex flex-wrap gap-1.5">
+              {AUDIENCES.map((a) => (
+                <button key={a} type="button" aria-pressed={form.target_audience.includes(a)} onClick={() => toggleAudience(a)} className={chip(form.target_audience.includes(a))}>
+                  {a}
+                </button>
+              ))}
+            </div>
           </div>
-        )}
-
-        {!busy && !results && notice && (
-          <div className="tile p-8 mt-8 flex flex-col items-center text-center gap-2">
-            <p className="font-semibold">No matches yet</p>
-            <p className="text-sm text-muted-foreground max-w-md">{notice}</p>
-            <p className="text-xs text-muted-foreground max-w-md">
-              The AI server sleeps when it is not used and can take a minute or two to wake up. Your campaign is saved, so
-              you can try again now or later from My Campaigns.
-            </p>
-            <Button className="rounded-2xl mt-2" onClick={() => void handleSubmit()}>
-              <Sparkles className="w-4 h-4" /> Try again
-            </Button>
+          <div className="mb-4">
+            <label className={lbl} htmlFor="m-notes">Notes <span className="font-medium text-muted-foreground">(optional)</span></label>
+            <textarea id="m-notes" rows={2} className={`${field} h-auto py-2.5 resize-none`} value={form.description}
+              onChange={(e) => update("description", e.target.value)} placeholder="Goals, deliverables, creative direction" />
           </div>
-        )}
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.registered_only}
+            onClick={() => update("registered_only", !form.registered_only)}
+            className="w-full flex items-center justify-between text-[13.5px] font-semibold py-1"
+          >
+            Only creators on Influenza
+            <span className={`relative w-10 h-6 rounded-full transition-colors ${form.registered_only ? "bg-foreground" : "bg-border"}`}>
+              <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-white transition-all ${form.registered_only ? "right-[3px]" : "left-[3px]"}`} />
+            </span>
+          </button>
+          <button
+            type="submit"
+            disabled={busy || !step1Valid}
+            className="w-full h-12 mt-4 rounded-full bg-primary text-primary-foreground font-semibold text-[15px] hover:bg-foreground active:scale-[0.98] transition-all disabled:opacity-50 disabled:pointer-events-none"
+          >
+            {busy ? "Finding creators…" : results ? "Run again" : "Find creators"}
+          </button>
+        </form>
 
-        {results && (
-          <section className="mt-10">
-            <div className="flex items-center justify-between gap-3 flex-wrap mb-1">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-primary" />
-                <h2 className="text-xl font-bold">Top {(mode === "classifier" && classifierResults ? classifierResults : results).length} matches</h2>
-              </div>
-              {classifierResults && classifierResults.length > 0 && (
-                <div className="inline-flex rounded-2xl border border-border bg-muted/40 p-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    aria-pressed={mode === "reranker"}
-                    onClick={() => setMode("reranker")}
-                    className={`px-3 py-1.5 rounded-xl transition-colors ${mode === "reranker" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-                  >
-                    AI re-ranker (recommended)
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={mode === "classifier"}
-                    onClick={() => setMode("classifier")}
-                    className={`px-3 py-1.5 rounded-xl transition-colors ${mode === "classifier" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
-                  >
-                    Classifier only
-                  </button>
-                </div>
+        {/* Results side */}
+        <section className={`min-w-0 ${results ? "order-first xl:order-none" : ""}`}>
+          {busy && !results ? (
+            <div className={panel}>
+              <h3 className="font-serif font-medium text-[26px] text-foreground tracking-[-0.02em]">Finding your creators…</h3>
+              <p className="mt-1">Usually about a minute. The first run after a quiet spell can take a few.</p>
+              <ul className="mt-6 grid gap-3 text-left">
+                {steps.map((label, i) => {
+                  const state = job.status === "starting" ? (i === 0 ? "now" : "") : i < stageIndex ? "done" : i === stageIndex ? "now" : "";
+                  return (
+                    <li key={label} className={`flex items-center gap-3 text-[14.5px] ${state ? "text-foreground" : ""} ${state === "now" ? "font-semibold" : ""}`}>
+                      {state === "done" ? (
+                        <span className="w-[22px] h-[22px] rounded-full bg-[#2F6B4F] text-white flex items-center justify-center"><Check className="w-3.5 h-3.5" /></span>
+                      ) : state === "now" ? (
+                        <span className="w-[22px] h-[22px] rounded-full border-2 border-primary border-t-transparent animate-spin" />
+                      ) : (
+                        <span className="w-[22px] h-[22px] rounded-full border-2 border-border" />
+                      )}
+                      {label}
+                    </li>
+                  );
+                })}
+              </ul>
+              {/queue/i.test(job.stage) && <p className="text-xs mt-4">{job.stage}</p>}
+              {(job.status === "starting" || job.status === "running") && (
+                <button type="button" onClick={() => void job.cancel()} className="mt-6 text-sm font-semibold underline underline-offset-4 hover:text-foreground">
+                  Cancel
+                </button>
               )}
             </div>
-            <p className="text-xs text-muted-foreground mb-1">
-              {mode === "reranker"
-                ? "Re-ranker: content category and style, past brand partnerships and business fit, learned from real collaborations."
-                : "Classifier only: same content category, ordered by visual and caption similarity (the baseline the re-ranker improves on)."}
-            </p>
-            {job.result?.business_filters && (
-              <p className="text-xs text-muted-foreground mb-4">
-                Ranked by the AI out of {job.result.business_filters.pool_after.toLocaleString()} creators that pass your filters
-                {job.result.business_filters.pool_after !== job.result.business_filters.pool_before
-                  ? ` (from ${job.result.business_filters.pool_before.toLocaleString()} in total)`
-                  : ""}
-                . Location is not used.
+          ) : !results && notice ? (
+            <div className={panel}>
+              <h3 className="font-serif font-medium text-[26px] text-foreground tracking-[-0.02em]">No matches yet</h3>
+              <p className="mt-2 max-w-md">{notice}</p>
+              <p className="text-xs mt-2 max-w-md">
+                The AI server sleeps when nobody uses it and can take a minute or two to wake up. Your campaign is saved, so you can try again now or later.
               </p>
-            )}
-            <div className="grid gap-4 md:grid-cols-2">
-              {(mode === "classifier" && classifierResults ? classifierResults : results).map((r, i) => {
-                const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
-                return (
-                  <motion.article
-                    key={r.id}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.06 }}
-                    className="tile p-5 flex items-center gap-4"
-                  >
-                    <div className="relative shrink-0">
-                      {r.avatar_url ? (
-                        <img src={r.avatar_url} alt={r.name} className="w-14 h-14 rounded-full object-cover" />
-                      ) : (
-                        <div className="w-14 h-14 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold">
-                          {r.name?.[0] ?? "?"}
-                        </div>
-                      )}
-                      <span className="absolute -top-1 -right-1 bg-primary text-primary-foreground text-[10px] font-bold rounded-full w-6 h-6 flex items-center justify-center border-2 border-card">
-                        #{i + 1}
-                      </span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-bold truncate">{r.name}</h3>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {r.niche}{r.tier ? ` · ${r.tier}` : ""}
-                      </p>
-                      {r.claimed === false && (
-                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30">
-                          Not on the platform yet
-                        </span>
-                      )}
-                      {!!r.rating_count && (
-                        <div className="mt-1"><RatingStars avg={r.rating_avg} count={r.rating_count} size="xs" /></div>
-                      )}
-                      {(r.reasons?.length ? r.reasons.slice(0, 3) : r.reason ? [r.reason] : []).map((t, j) => (
-                        <p key={j} className="text-[11px] text-muted-foreground mt-1 line-clamp-2">• {t}</p>
-                      ))}
-                      <p className="text-xs mt-1">
-                        {r.engagement_rate != null && (
-                          <>Engagement <span className="font-semibold text-foreground">{r.engagement_rate}%</span></>
-                        )}
-                        {r.rate_per_post != null && (
-                          <>
-                            {r.engagement_rate != null ? " · " : ""}Basic package{" "}
-                            <span className="font-semibold text-foreground">PKR {formatFollowers(r.rate_per_post)}</span>
-                            {r.claimed === false && <span className="text-muted-foreground"> (est.)</span>}
-                          </>
-                        )}
-                      </p>
-                    </div>
-                    <div className="flex flex-col items-end gap-1.5 shrink-0">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${scoreColor(r.match_score)}`}>
-                        {r.match_score.toFixed(2)}% match
-                      </span>
-                      {hasBudget && r.rate_per_post != null && (
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
-                            overBudget
-                              ? "bg-red-500/15 text-red-300 border-red-500/30"
-                              : "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                          }`}
-                        >
-                          {overBudget ? "Over Budget" : "Within Budget"}
-                        </span>
-                      )}
-                    </div>
-                  </motion.article>
-                );
-              })}
+              <button type="button" onClick={() => void handleSubmit()}
+                className="mt-5 h-11 px-6 rounded-full bg-foreground text-background font-semibold text-sm hover:bg-primary transition-colors">
+                Try again
+              </button>
             </div>
-          </section>
-        )}
-      </div>
-    </div>
-    </main>
+          ) : !results ? (
+            <div className={panel}>
+              <div className="flex">
+                {faces.map((id, i) => (
+                  <img key={id} src={`https://images.unsplash.com/photo-${id}?w=104&h=104&fit=crop&q=70&auto=format`} alt=""
+                    className={`w-[52px] h-[52px] rounded-full object-cover border-[2.5px] border-white ${i ? "-ml-2.5" : ""}`} />
+                ))}
+              </div>
+              <h3 className="font-serif font-medium text-[26px] text-foreground tracking-[-0.02em] mt-5 mb-1.5">Your shortlist appears here.</h3>
+              <p>Fill in the brief and press Find creators.</p>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-1.5">
+                <h2 className="font-serif font-medium text-[32px] leading-[1.1] tracking-[-0.03em]">
+                  {shown?.length ?? 0} match{shown?.length === 1 ? "" : "es"}
+                </h2>
+                {classifierResults && classifierResults.length > 0 && (
+                  <div className="inline-flex self-start bg-muted rounded-full p-1" role="group" aria-label="Ranking method">
+                    {(["reranker", "classifier"] as const).map((m) => (
+                      <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}
+                        className={`h-8 px-3.5 rounded-full text-[13px] font-semibold transition-all ${
+                          mode === m ? "bg-white text-foreground shadow-[0_1px_3px_rgba(0,0,0,0.08)]" : "text-muted-foreground"
+                        }`}>
+                        {m === "reranker" ? "AI re-ranker" : "Baseline"}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <p className="text-muted-foreground text-sm mb-5">
+                {savedAt
+                  ? `Saved shortlist from ${new Date(savedAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}. Press Run again for a fresh ranking.`
+                  : mode === "reranker"
+                  ? "Content style, past brand partnerships and business fit, learned from real collaborations."
+                  : "Baseline: same content category, ordered by visual and caption similarity only."}
+                {job.result?.business_filters &&
+                  ` Ranked from ${job.result.business_filters.pool_after.toLocaleString()} creators that pass your filters.`}
+              </p>
+
+              <div className="space-y-2.5">
+                {(shown ?? []).map((r, i) => {
+                  const inDb = !r.id.startsWith("ext:");
+                  const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
+                  const why = r.reasons?.[0] ?? r.reason;
+                  return (
+                    <article key={r.id} className="bg-white rounded-[18px] px-4 sm:px-5 py-4 grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[28px_52px_minmax(0,1fr)_auto] gap-3 sm:gap-4 items-center">
+                      <span className="hidden sm:block font-serif text-xl text-muted-foreground">{i + 1}</span>
+                      {r.avatar_url ? (
+                        <img src={r.avatar_url} alt="" className="w-11 h-11 sm:w-[52px] sm:h-[52px] rounded-full object-cover bg-muted"
+                          onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
+                      ) : (
+                        <span className="w-11 h-11 sm:w-[52px] sm:h-[52px] rounded-full bg-muted flex items-center justify-center font-bold text-muted-foreground">
+                          {r.name?.[0]?.toUpperCase() ?? "?"}
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <b className="font-semibold truncate">@{r.name}</b>
+                          {!!r.rating_count && <RatingStars avg={r.rating_avg} count={r.rating_count} size="xs" />}
+                          {r.claimed === false && (
+                            <span className="text-[11px] font-semibold text-primary bg-primary/10 rounded-full px-2 py-0.5">Not on Influenza yet</span>
+                          )}
+                        </div>
+                        <p className="text-[13px] text-muted-foreground mt-0.5">
+                          <span className="capitalize">{r.niche}</span>
+                          {r.tier ? ` · ${r.tier}` : ""}
+                          {r.engagement_rate != null ? ` · ${r.engagement_rate}% eng.` : ""}
+                          {r.rate_per_post != null && (
+                            <>
+                              {" · "}
+                              <span className={overBudget ? "text-red-600 font-semibold" : ""}>
+                                PKR {r.rate_per_post.toLocaleString()}{r.claimed === false ? " (est.)" : ""}{overBudget ? " · over budget" : ""}
+                              </span>
+                            </>
+                          )}
+                        </p>
+                        {why && <p className="text-[12.5px] text-muted-foreground mt-1.5 leading-snug line-clamp-2">{why}</p>}
+                      </div>
+                      <div className="col-span-2 sm:col-span-1 flex sm:flex-col items-center sm:items-end justify-between gap-2">
+                        <span className="sm:text-right">
+                          <small className="text-xs text-muted-foreground sm:block mr-1.5">match</small>
+                          <b className="font-serif font-medium text-2xl tracking-[-0.02em]">{pct(r.match_score)}%</b>
+                        </span>
+                        {inDb && (
+                          <button type="button" onClick={() => setOpenId(r.id)}
+                            className="h-[34px] px-3.5 rounded-full border-[1.5px] border-foreground text-[13px] font-semibold hover:bg-foreground hover:text-background transition-colors">
+                            {r.claimed === false ? "View profile" : "Send inquiry"}
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      </main>
+
+      {openId && <InfluencerProfileModal influencerId={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
-
-const SummaryRow = ({ label, value }: { label: string; value: string }) => (
-  <div className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-4 text-sm">
-    <span className="sm:w-32 shrink-0 text-muted-foreground uppercase text-[11px] tracking-wider font-semibold">{label}</span>
-    <span className="font-medium break-words">{value || "—"}</span>
-  </div>
-);
 
 export default function CampaignMatch() {
   return <ErrorBoundary><CampaignMatchInner /></ErrorBoundary>;
