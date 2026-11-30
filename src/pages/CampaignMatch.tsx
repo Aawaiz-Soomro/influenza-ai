@@ -605,7 +605,7 @@ function CampaignMatchInner() {
                       <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${scoreColor(r.match_score)}`}>
                         {r.match_score.toFixed(2)}% match
                       </span>
-                      {r.rate_per_post != null && (
+                      {hasBudget && r.rate_per_post != null && (
                         <span
                           className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border ${
                             overBudget
