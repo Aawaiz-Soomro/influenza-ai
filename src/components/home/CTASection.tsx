@@ -14,17 +14,18 @@ export const CTASection = () => (
       <p className="text-primary-foreground/80 text-lg">
         Join Pakistani brands already running campaigns with MatchEngine.
       </p>
-      <div className="flex flex-col sm:flex-row gap-3 w-full max-w-md">
-        <input
-          type="email"
-          placeholder="Enter your work email"
-          className="flex-1 px-4 py-3 rounded-xl bg-white/15 border border-white/25 text-primary-foreground placeholder:text-primary-foreground/50 text-sm outline-none focus:bg-white/20 transition-colors"
-        />
+      <div className="flex flex-col sm:flex-row gap-3 justify-center">
         <Link
           to="/auth?mode=signup"
           className="px-6 py-3 rounded-xl bg-primary-foreground text-primary font-bold text-sm whitespace-nowrap hover:opacity-90 active:scale-[0.98] transition-all text-center"
         >
           Get Started Free
+        </Link>
+        <Link
+          to="/auth?mode=login"
+          className="px-6 py-3 rounded-xl border border-white/40 text-primary-foreground font-bold text-sm whitespace-nowrap hover:bg-white/10 transition-all text-center"
+        >
+          Log in
         </Link>
       </div>
       <p className="text-primary-foreground/55 text-xs">No credit card required · Free for brands</p>

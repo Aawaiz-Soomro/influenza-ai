@@ -22,6 +22,7 @@ const InfluencerBookings = lazy(() => import("./pages/InfluencerBookings.tsx"));
 const BrandDashboardPage = lazy(() => import("./pages/BrandDashboardPage.tsx"));
 const BrandExplore = lazy(() => import("./pages/BrandExplore.tsx"));
 const BrandNewCampaign = lazy(() => import("./pages/BrandNewCampaign.tsx"));
+const InfoPage = lazy(() => import("./pages/InfoPage.tsx"));
 
 const PageLoader = () => (
   <main className="min-h-screen bg-background flex items-center justify-center">
@@ -53,6 +54,9 @@ const App = () => (
           <Route path="/brand/dashboard" element={<ProtectedRoute role="brand"><BrandDashboardPage /></ProtectedRoute>} />
           <Route path="/brand/explore" element={<ProtectedRoute role="brand"><BrandExplore /></ProtectedRoute>} />
           <Route path="/influencer/*" element={<Navigate to="/influencer/dashboard" replace />} />
+          <Route path="/privacy" element={<InfoPage page="privacy" />} />
+          <Route path="/terms" element={<InfoPage page="terms" />} />
+          <Route path="/contact" element={<InfoPage page="contact" />} />
           {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
           <Route path="*" element={<NotFound />} />
         </Routes>

@@ -150,6 +150,10 @@ function CampaignMatchInner() {
   const [results, setResults] = useState<MatchResult[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null); // why no matches could be shown
   const savedId = useRef<string | null>(null);
+  // The backend ranks two ways: the classifier alone (category + embedding similarity) and the full re-ranker
+  // (classifier + partnership history + business signals). Both are shown so the difference can be compared.
+  const [classifierResults, setClassifierResults] = useState<MatchResult[] | null>(null);
+  const [mode, setMode] = useState<"reranker" | "classifier">("reranker");
 
   const update = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -252,9 +256,14 @@ function CampaignMatchInner() {
         await runRpcFallback("The matching server found no platform creators, so these are database matches.");
         return;
       }
-      const mapped = await mapBackendRows(rows);
+      const [mapped, basic] = await Promise.all([
+        mapBackendRows(rows),
+        mapBackendRows((job.result?.classifier.platform ?? []).slice(0, 10)),
+      ]);
       if (cancelled) return;
       setResults(mapped);
+      setClassifierResults(basic);
+      setMode("reranker");
       setSubmitting(false);
 
       // Save the list with the campaign so My Campaigns can show it again later.
@@ -299,6 +308,7 @@ function CampaignMatchInner() {
     if (busy) return;
     setSubmitting(true);
     setResults(null);
+    setClassifierResults(null);
     setNotice(null);
 
     const maxBudget = form.max_budget.trim() ? Number(form.max_budget) : null;
@@ -585,10 +595,37 @@ function CampaignMatchInner() {
 
         {results && (
           <section className="mt-10">
-            <div className="flex items-center gap-2 mb-1">
-              <Trophy className="w-5 h-5 text-primary" />
-              <h2 className="text-xl font-bold">Top {results.length} matches</h2>
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-1">
+              <div className="flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-primary" />
+                <h2 className="text-xl font-bold">Top {(mode === "classifier" && classifierResults ? classifierResults : results).length} matches</h2>
+              </div>
+              {classifierResults && classifierResults.length > 0 && (
+                <div className="inline-flex rounded-2xl border border-border bg-muted/40 p-1 text-xs font-semibold">
+                  <button
+                    type="button"
+                    aria-pressed={mode === "reranker"}
+                    onClick={() => setMode("reranker")}
+                    className={`px-3 py-1.5 rounded-xl transition-colors ${mode === "reranker" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  >
+                    AI re-ranker (recommended)
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={mode === "classifier"}
+                    onClick={() => setMode("classifier")}
+                    className={`px-3 py-1.5 rounded-xl transition-colors ${mode === "classifier" ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+                  >
+                    Classifier only
+                  </button>
+                </div>
+              )}
             </div>
+            <p className="text-xs text-muted-foreground mb-1">
+              {mode === "reranker"
+                ? "Re-ranker: content category and style, past brand partnerships and business fit, learned from real collaborations."
+                : "Classifier only: same content category, ordered by visual and caption similarity (the baseline the re-ranker improves on)."}
+            </p>
             {job.result?.business_filters && (
               <p className="text-xs text-muted-foreground mb-4">
                 Ranked by the AI out of {job.result.business_filters.pool_after.toLocaleString()} creators that pass your filters
@@ -599,7 +636,7 @@ function CampaignMatchInner() {
               </p>
             )}
             <div className="grid gap-4 md:grid-cols-2">
-              {results.map((r, i) => {
+              {(mode === "classifier" && classifierResults ? classifierResults : results).map((r, i) => {
                 const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
                 return (
                   <motion.article
