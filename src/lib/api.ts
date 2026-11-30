@@ -2,12 +2,12 @@
  * Client for the Influenza FastAPI backend (Hugging Face Space).
  *
  * Routes (from the backend's /openapi.json):
- *   POST /api/generate-brand-vector      old brand-vector job (writes to Supabase)
- *   POST /api/v2/match                   start a match job  -> { job_id }
+ *   POST /api/v2/match                   start a match job  -> { job_id }      (signed-in brand only)
  *   GET  /api/v2/jobs/{job_id}           job status / result
- *   POST /api/v2/jobs/{job_id}/cancel    cancel a job
+ *   POST /api/v2/jobs/{job_id}/cancel    cancel a job                           (signed-in brand only)
  *   GET  /api/v2/health                  health ping (also wakes a sleeping Space)
  */
+import { supabase } from "@/lib/supabase";
 
 const RAW_BASE = import.meta.env.VITE_API_BASE_URL as string | undefined;
 
@@ -105,19 +105,28 @@ interface RequestOptions {
   method?: "GET" | "POST";
   body?: unknown;
   timeoutMs?: number;
+  auth?: boolean; // send the signed-in user's access token (match and cancel require a brand login)
 }
 
 async function request<T>(path: string, opts: RequestOptions = {}): Promise<T> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), opts.timeoutMs ?? 30_000);
   const hasBody = opts.body !== undefined;
+  const headers: Record<string, string> = {};
+  if (hasBody) headers["Content-Type"] = "application/json";
+  if (opts.auth) {
+    const { data } = await supabase.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new ApiError("Please sign in to run AI matching.", 401);
+    headers.Authorization = `Bearer ${token}`;
+  }
 
   let res: Response;
   try {
     res = await fetch(`${API_BASE}${path}`, {
       method: opts.method ?? "GET",
-      // No custom headers on GET, so the browser skips the CORS preflight.
-      headers: hasBody ? { "Content-Type": "application/json" } : undefined,
+      // No custom headers on plain GETs, so the browser skips the CORS preflight.
+      headers: Object.keys(headers).length ? headers : undefined,
       body: hasBody ? JSON.stringify(opts.body) : undefined,
       cache: "no-store",
       signal: ctrl.signal,
@@ -178,6 +187,7 @@ export async function startMatch(input: StartMatchInput): Promise<{ job_id: stri
   await ensureAwake();
   const res = await request<{ job_id?: string }>("/api/v2/match", {
     method: "POST",
+    auth: true,
     body: { k: 10, ...input, instagram_username: normalizeHandle(input.instagram_username) },
   });
   if (!res.job_id) throw new ApiError("The matching server did not return a job id.", 500);
@@ -190,16 +200,8 @@ export function getJob(jobId: string): Promise<JobStatus> {
 
 export async function cancelJob(jobId: string): Promise<void> {
   try {
-    await request(`/api/v2/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST", timeoutMs: 15_000 });
+    await request(`/api/v2/jobs/${encodeURIComponent(jobId)}/cancel`, { method: "POST", timeoutMs: 15_000, auth: true });
   } catch {
     /* best effort */
   }
-}
-
-export async function generateBrandVector(brandId: string, instagramUsername: string): Promise<void> {
-  await ensureAwake();
-  await request("/api/generate-brand-vector", {
-    method: "POST",
-    body: { brand_id: brandId, instagram_username: normalizeHandle(instagramUsername) },
-  });
 }
