@@ -7,8 +7,6 @@ import {
   Package,
   FolderKanban,
   LogOut,
-  Handshake,
-  Briefcase,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import { useMemo, useState } from "react";
@@ -27,13 +25,11 @@ const brandItems: NavItem[] = [
   { icon: BookUser, label: "Directory", to: "/" },
   { icon: Zap, label: "AI Match", to: "/campaign-match" },
   { icon: FolderKanban, label: "My Campaigns", to: "/brand/campaigns" },
-  { icon: Handshake, label: "Collaborations", to: "/brand/bookings" },
   { icon: User, label: "My Profile", to: "/brand/profile" },
 ];
 
 const influencerItems: NavItem[] = [
   { icon: LayoutDashboard, label: "Dashboard", to: "/influencer/dashboard" },
-  { icon: Briefcase, label: "My Projects", to: "/influencer/projects" },
   { icon: User, label: "My Profile", to: "/influencer/profile" },
   { icon: Package, label: "My Packages", to: "/influencer/packages" },
 ];
@@ -50,7 +46,7 @@ export const Sidebar = () => {
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
-    navigate("/auth", { replace: true });
+    navigate("/", { replace: true });
   };
 
   return (

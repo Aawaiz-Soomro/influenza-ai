@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
+import { generateBrandVector } from "@/lib/api";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
@@ -68,6 +69,31 @@ function BrandProfileInner() {
     })();
   }, [idsLoading, authId]);
 
+  // Stop any running vector poll when leaving the page.
+  const pollRef = useRef<number | null>(null);
+  const stopPolling = () => {
+    if (pollRef.current !== null) {
+      window.clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  };
+  useEffect(() => stopPolling, []);
+
+  // pgvector can come back from PostgREST as a string like "[0.1,0.2,...]" or as an array.
+  const parseEmbedding = (raw: unknown): number[] | null => {
+    if (raw == null) return null;
+    if (Array.isArray(raw)) return raw as number[];
+    if (typeof raw === "string") {
+      try {
+        const v = JSON.parse(raw);
+        return Array.isArray(v) ? v : null;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  };
+
   const handleSave = async () => {
     if (!authId) {
       toast.error("Not signed in");
@@ -83,58 +109,65 @@ function BrandProfileInner() {
       budget_range: form.budget_range,
       instagram_handle: form.instagram_handle,
     }).eq('id', authId);
-    
+
     if (error) {
       setSaving(false);
       toast.error("Could not save profile", { description: error.message });
       return;
     }
 
-    if (form.instagram_handle) {
-      toast.loading("Generating brand vector... (this takes ~2 mins)", { id: "vector-gen" });
-      try {
-        const apiUrl = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-        const res = await fetch(`${apiUrl}/api/generate-brand-vector`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            brand_id: authId,
-            instagram_username: form.instagram_handle
-          })
-        });
-        
-        if (!res.ok) {
-          const errData = await res.json();
-          throw new Error(errData.detail || "Failed to generate vector");
-        }
-        
-        // Polling logic: check Supabase every 5 seconds until embedding is populated
-        const pollInterval = setInterval(async () => {
-          const { data, error } = await supabase.from("profiles").select("embedding").eq("id", authId).single();
-          if (data && data.embedding !== null) {
-            clearInterval(pollInterval);
-            
-            // Check if the backend wrote the error vector (all -1.0s)
-            if (data.embedding[0] === -1.0) {
-              toast.error("Vector generation failed (Check your Instagram session)", { id: "vector-gen" });
-            } else {
-              toast.success("Profile saved and vector generation complete!", { id: "vector-gen" });
-            }
-          } else if (error) {
-            console.error("Polling error:", error);
-          }
-        }, 5000);
-        
-      } catch (err: any) {
-        toast.error("Profile saved, but vector generation failed", { 
-          id: "vector-gen",
-          description: err.message
-        });
-      }
-    } else {
+    if (!form.instagram_handle) {
       toast.success("Profile saved");
+      setSaving(false);
+      return;
     }
-    
+
+    stopPolling();
+    toast.loading("Generating brand vector... (this can take a few minutes)", { id: "vector-gen" });
+    try {
+      // Remember the current vector so we only stop when a NEW one is written.
+      const { data: before } = await supabase.from("profiles").select("embedding").eq("id", authId).single();
+      const beforeKey = JSON.stringify(parseEmbedding(before?.embedding));
+
+      await generateBrandVector(authId, form.instagram_handle);
+
+      const startedAt = Date.now();
+      const MAX_WAIT_MS = 10 * 60 * 1000;
+
+      pollRef.current = window.setInterval(async () => {
+        if (Date.now() - startedAt > MAX_WAIT_MS) {
+          stopPolling();
+          toast.error("Vector generation is taking too long", {
+            id: "vector-gen",
+            description: "Profile is saved. Check back later or try again.",
+          });
+          return;
+        }
+
+        const { data, error: pollErr } = await supabase.from("profiles").select("embedding").eq("id", authId).single();
+        if (pollErr) {
+          console.error("Polling error:", pollErr);
+          return;
+        }
+
+        const vec = parseEmbedding(data?.embedding);
+        if (!vec || JSON.stringify(vec) === beforeKey) return; // not updated yet
+
+        stopPolling();
+        // The backend writes a vector of all -1.0 when scraping fails.
+        if (vec[0] === -1) {
+          toast.error("Vector generation failed (check your Instagram session)", { id: "vector-gen" });
+        } else {
+          toast.success("Profile saved and vector generation complete!", { id: "vector-gen" });
+        }
+      }, 5000);
+    } catch (err: any) {
+      toast.error("Profile saved, but vector generation failed", {
+        id: "vector-gen",
+        description: err.message,
+      });
+    }
+
     setSaving(false);
   };
 
@@ -143,7 +176,7 @@ function BrandProfileInner() {
       <div className="max-w-3xl mx-auto">
         <button
           type="button"
-          onClick={() => navigate("/")}
+          onClick={() => navigate(-1)}
           className="flex items-center gap-2 text-sm text-muted-foreground mb-6 hover:text-foreground transition-colors"
         >
           <ArrowLeft className="w-4 h-4" /> Back to Directory

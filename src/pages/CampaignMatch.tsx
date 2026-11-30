@@ -11,10 +11,8 @@ import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { formatFollowers } from "@/lib/mock-data";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { InquiryFormDialog } from "@/components/dashboard/InquiryFormDialog";
-
-// Only creators that exist on the platform (a Supabase row) can receive inquiries; gallery-only results carry a username.
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+import { useMatchJob } from "@/hooks/useMatchJob";
+import { normalizeHandle, type MatchRow } from "@/lib/api";
 
 const AUDIENCES = ["Gen Z", "Millennials", "Parents", "Tech Enthusiasts", "Fitness Lovers", "Foodies"];
 const TIERS = ["Nano", "Micro", "Macro", "Mega"];
@@ -33,41 +31,11 @@ type MatchResult = {
   name: string;
   niche: string;
   avatar_url: string | null;
-  engagement_rate: number;
+  engagement_rate: number | null; // null = creator is not in our database
   rate_per_post: number | null;
-  match_score: number;
-  reasons?: { reason: string; weight: number | null; text: string }[];
+  match_score: number; // 0-100
+  reason?: string;
 };
-
-type Mode = "classifier" | "classifier_reranker";
-type V2Result = {
-  brand: { username: string; instagram_category: string; posts_analysed: number; category_probs: Record<string, number>; collaborators_found: string[] };
-  classifier: { brand_category: string; brand_category_confidence: number; platform: any[] };
-  classifier_reranker: { model: string; seeds_used: string[]; platform: any[] };
-};
-
-const API_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
-// Resolves after `ms`, or as soon as the tab becomes visible again (mobile browsers pause background timers).
-const waitOrVisible = (ms: number) =>
-  new Promise<void>((resolve) => {
-    let t: ReturnType<typeof setTimeout>;
-    const done = () => { clearTimeout(t); document.removeEventListener("visibilitychange", onVis); resolve(); };
-    const onVis = () => { if (!document.hidden) done(); };
-    t = setTimeout(done, ms);
-    document.addEventListener("visibilitychange", onVis);
-  });
-
-const toMatches = (rows: any[]): MatchResult[] =>
-  (rows ?? []).map((r: any) => ({
-    id: String(r.influencer?.id ?? r.username),
-    name: r.influencer?.name ?? r.username,
-    niche: r.influencer?.niche ?? r.content_category,
-    avatar_url: r.influencer?.avatar_url ?? null,
-    engagement_rate: Number(r.influencer?.engagement_rate ?? 0),
-    rate_per_post: r.influencer?.rate_per_post != null ? Number(r.influencer.rate_per_post) : null,
-    match_score: Math.round(Math.max(0, Math.min(1, Number(r.match_score ?? 0))) * 10000) / 100,
-    reasons: r.reasons ?? [],
-  }));
 
 const initial: FormState = {
   name: "",
@@ -78,6 +46,64 @@ const initial: FormState = {
   description: "",
 };
 
+type InfluencerRow = {
+  id: string | number;
+  name: string | null;
+  niche: string | null;
+  avatar_url: string | null;
+  engagement_rate: number | null;
+  rate_per_post: number | null;
+};
+
+// Campaign that the running AI job belongs to (survives a page reload while the job runs).
+const CAMPAIGN_KEY = "influenza.matchCampaign";
+const rememberCampaign = (id: string) => {
+  try { localStorage.setItem(CAMPAIGN_KEY, id); } catch { /* ignore */ }
+};
+const takeCampaign = (): string | null => {
+  try {
+    const id = localStorage.getItem(CAMPAIGN_KEY);
+    localStorage.removeItem(CAMPAIGN_KEY);
+    return id;
+  } catch {
+    return null;
+  }
+};
+
+const toPercent = (score: number) => Math.round(Math.max(0, Math.min(1, Number(score) || 0)) * 10000) / 100;
+
+const cleanName = (s: string) => String(s ?? "").trim().replace(/^@+/, "").toLowerCase();
+
+/**
+ * Backend rows only carry an Instagram username. Link them to our Supabase
+ * influencers by name so cards get avatar, engagement and rate. Creators that
+ * are not in our database still show, just without those fields.
+ */
+async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
+  const { data } = await supabase
+    .from("influencers")
+    .select("id, name, niche, avatar_url, engagement_rate, rate_per_post");
+
+  const byName = new Map<string, InfluencerRow>();
+  ((data ?? []) as InfluencerRow[]).forEach((r) => {
+    if (r?.name) byName.set(cleanName(r.name), r);
+  });
+
+  return rows.map((row) => {
+    const inf = byName.get(cleanName(row.username));
+    return {
+      id: inf ? String(inf.id) : `ext:${row.username}`,
+      name: inf?.name ?? row.username,
+      niche: inf?.niche ?? row.content_category,
+      avatar_url: inf?.avatar_url ?? null,
+      engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
+      rate_per_post: inf?.rate_per_post != null ? Number(inf.rate_per_post) : null,
+      match_score: toPercent(row.match_score),
+      reason: row.reasons?.[0]?.text,
+    };
+  });
+}
+
 function CampaignMatchInner() {
   useEffect(() => { document.title = "Campaign Match | MatchEngine"; }, []);
   const { brandId, loading: idsLoading } = useUserIds();
@@ -86,45 +112,6 @@ function CampaignMatchInner() {
   const [form, setForm] = useState<FormState>(initial);
   const [submitting, setSubmitting] = useState(false);
   const [results, setResults] = useState<MatchResult[] | null>(null);
-  const [v2, setV2] = useState<V2Result | null>(null);
-  const [mode, setMode] = useState<Mode>("classifier_reranker");
-  const [stage, setStage] = useState<string>("");
-  const [campaignId, setCampaignId] = useState<string | null>(null);
-  const [inquiryFor, setInquiryFor] = useState<MatchResult | null>(null);
-
-  useEffect(() => { if (v2) setResults(toMatches(v2[mode].platform)); }, [v2, mode]);
-
-  // v2: classifier v2 + re-ranker on the backend (async job, polled). Returns null on failure so v1 can take over.
-  const runV2 = async (): Promise<V2Result | null> => {
-    try {
-      const res = await fetch(`${API_URL}/api/v2/match`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ instagram_username: form.brand_instagram.replace(/^@/, ""), brand_id: brandId, k: 10 }),
-      });
-      if (!res.ok) return null;
-      const { job_id } = await res.json();
-      // Robust polling: a failed request (e.g. phone tab in the background) is retried instead of ending the loop,
-      // and returning to the tab polls immediately.
-      const deadline = Date.now() + 25 * 60 * 1000;
-      while (Date.now() < deadline) {
-        await waitOrVisible(5000);
-        try {
-          const r = await fetch(`${API_URL}/api/v2/jobs/${job_id}`, { cache: "no-store" });
-          if (r.status === 404) { toast({ title: "Matching was interrupted", description: "The server restarted. Please launch again.", variant: "destructive" }); return null; }
-          const j = await r.json();
-          setStage(j.stage ?? "");
-          if (j.status === "done") return j.result as V2Result;
-          if (j.status === "error" || j.status === "cancelled") {
-            toast({ title: "Advanced matching failed", description: j.error ?? j.status, variant: "destructive" });
-            return null;
-          }
-        } catch {
-          setStage("Connection interrupted, retrying...");
-        }
-      }
-    } catch (e) { console.error(e); }
-    return null;
-  };
 
   const update = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -149,45 +136,17 @@ function CampaignMatchInner() {
       form.target_audience.includes(a) ? form.target_audience.filter((x) => x !== a) : [...form.target_audience, a],
     );
 
-  const step1Valid = form.name.trim() && form.brand_instagram.trim();
+  const step1Valid = form.name.trim() && normalizeHandle(form.brand_instagram);
+  const hasBudget = form.max_budget.trim() !== "" && Number(form.max_budget) > 0;
   const step2Valid = true;
 
   const next = () => setStep((s) => Math.min(3, s + 1));
 
-  const handleSubmit = async () => {
-    setSubmitting(true);
-    setResults(null);
-    setV2(null);
+  const job = useMatchJob();
+  const busy = submitting || job.status === "starting" || job.status === "running";
 
-    const maxBudget = Number(form.max_budget);
-
-    setCampaignId(null);
-    const { data: created, error: insertErr } = await supabase.from("campaigns").insert({
-      name: form.name,
-      brand_id: brandId,
-      brand_instagram: form.brand_instagram,
-      max_budget: maxBudget,
-      target_audience: form.target_audience,
-      preferred_tier: form.preferred_tier,
-      description: form.description,
-      status: "active",
-    }).select("id").single();
-
-    if (insertErr) {
-      toast({ title: "Could not save campaign", description: insertErr.message, variant: "destructive" });
-    } else {
-      setCampaignId(created?.id ?? null);
-    }
-
-    const v2res = await runV2();
-    if (v2res) {
-      setV2(v2res);
-      toast({ title: "Campaign launched", description: "Top creator matches are ready below." });
-      setSubmitting(false);
-      return;
-    }
-
-    // fallback: v1 embedding match in Supabase
+  // Instant fallback: the old Supabase RPC (uses the brand vector already stored in profiles).
+  const runRpcFallback = async (why: string) => {
     const { data: rows, error: rpcErr } = await supabase.rpc(
       "match_influencers_for_brand",
       { p_brand_id: brandId, p_match_count: 10 },
@@ -206,12 +165,98 @@ function CampaignMatchInner() {
       avatar_url: r.avatar_url,
       engagement_rate: Number(r.engagement_rate ?? 0),
       rate_per_post: r.rate_per_post != null ? Number(r.rate_per_post) : null,
-      match_score: Math.round(Math.max(0, Math.min(1, Number(r.similarity ?? 0))) * 10000) / 100,
+      match_score: toPercent(r.similarity),
     }));
     setResults(matches);
-
-    toast({ title: "Campaign launched", description: "Top creator matches are ready below." });
+    toast({ title: "Showing quick matches", description: why });
     setSubmitting(false);
+  };
+
+  // Backend job finished: map platform creators to our database and show them.
+  useEffect(() => {
+    if (job.status !== "done" || !job.result) return;
+    let cancelled = false;
+    (async () => {
+      const rows = (job.result?.classifier_reranker.platform ?? []).slice(0, 10);
+      if (rows.length === 0) {
+        await runRpcFallback("The matching server found no platform creators, so these are database matches.");
+        return;
+      }
+      const mapped = await mapBackendRows(rows);
+      if (cancelled) return;
+      setResults(mapped);
+      setSubmitting(false);
+
+      // Save the list with the campaign so My Campaigns can show it again later.
+      const campaignId = takeCampaign();
+      if (campaignId) {
+        const snapshot = mapped.map((m) => ({
+          influencer_id: m.id.startsWith("ext:") ? null : m.id,
+          username: m.name,
+          match_score: m.match_score,
+          reason: m.reason ?? null,
+        }));
+        const { error: saveErr } = await supabase
+          .from("campaigns")
+          .update({ match_results: snapshot, matched_at: new Date().toISOString() })
+          .eq("id", campaignId);
+        if (saveErr) {
+          toast({ title: "Matches shown but not saved", description: saveErr.message, variant: "destructive" });
+          return;
+        }
+      }
+      toast({ title: "Campaign launched", description: "Top creator matches are ready below and saved to My Campaigns." });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job.status, job.result]);
+
+  // Backend failed or was cancelled.
+  useEffect(() => {
+    if (job.status === "error") {
+      takeCampaign();
+      void runRpcFallback(job.error ?? "The matching server is unavailable, so these are database matches.");
+    } else if (job.status === "cancelled") {
+      takeCampaign();
+      setSubmitting(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [job.status]);
+
+  const handleSubmit = async () => {
+    if (busy) return;
+    setSubmitting(true);
+    setResults(null);
+
+    const maxBudget = form.max_budget.trim() ? Number(form.max_budget) : null;
+
+    const { data: created, error: insertErr } = await supabase.from("campaigns").insert({
+      name: form.name,
+      brand_id: brandId,
+      brand_instagram: form.brand_instagram,
+      max_budget: maxBudget,
+      target_audience: form.target_audience,
+      preferred_tier: form.preferred_tier,
+      description: form.description,
+      status: "active",
+    }).select("id").single();
+
+    if (insertErr) {
+      toast({ title: "Could not save campaign", description: insertErr.message, variant: "destructive" });
+    } else if (created?.id) {
+      rememberCampaign(String(created.id));
+    }
+
+    if (!normalizeHandle(form.brand_instagram)) {
+      takeCampaign(); // no AI job will run, so do not leave this campaign id behind
+      await runRpcFallback("No Instagram handle set, so these are database matches.");
+      return;
+    }
+
+    // Result arrives through the effects above.
+    await job.start(form.brand_instagram);
   };
 
   const scoreColor = (s: number) =>
@@ -273,13 +318,14 @@ function CampaignMatchInner() {
                   <Label>Campaign name</Label>
                   <Input value={form.name} onChange={(e) => update("name", e.target.value)} placeholder="Summer Glow 2026" />
                 </div>
-                <div className="space-y-2 opacity-60">
-                  <Label>Brand Instagram handle (from Profile)</Label>
-                  <Input value={form.brand_instagram} disabled placeholder="@yourbrand" />
+                <div className="space-y-2">
+                  <Label>Brand Instagram handle (prefilled from Profile)</Label>
+                  <Input value={form.brand_instagram} onChange={(e) => update("brand_instagram", e.target.value)} placeholder="@yourbrand" />
+                  <p className="text-xs text-muted-foreground">The AI match scrapes this account. Changing it here does not change your Profile.</p>
                 </div>
-                <div className="space-y-2 opacity-40">
-                  <Label>Max budget (USD)</Label>
-                  <Input type="number" min={0} value={form.max_budget} onChange={(e) => update("max_budget", e.target.value)} placeholder="5000" disabled />
+                <div className="space-y-2">
+                  <Label>Max budget (USD, optional)</Label>
+                  <Input type="number" min={0} value={form.max_budget} onChange={(e) => update("max_budget", e.target.value)} placeholder="5000" />
                 </div>
               </motion.div>
             )}
@@ -287,44 +333,59 @@ function CampaignMatchInner() {
             {step === 2 && (
               <motion.div key="s2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="space-y-5">
                 <h2 className="text-xl font-bold">Targeting</h2>
-                <div className="space-y-2 opacity-40">
+                <div className="space-y-2">
                   <Label>Target audience</Label>
                   <div className="flex flex-wrap gap-2">
-                    {AUDIENCES.map((a) => (
-                      <button
-                        key={a}
-                        type="button"
-                        disabled
-                        className="px-3 py-1.5 rounded-full text-xs font-semibold border bg-muted/40 text-muted-foreground border-border cursor-not-allowed"
-                      >
-                        {a}
-                      </button>
-                    ))}
+                    {AUDIENCES.map((a) => {
+                      const on = form.target_audience.includes(a);
+                      return (
+                        <button
+                          key={a}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => toggleAudience(a)}
+                          className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                            on
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-muted/40 text-muted-foreground border-border hover:border-primary/50"
+                          }`}
+                        >
+                          {a}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <div className="space-y-2 opacity-40">
+                <div className="space-y-2">
                   <Label>Preferred influencer tier</Label>
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                    {TIERS.map((t) => (
-                      <button
-                        key={t}
-                        type="button"
-                        disabled
-                        className="px-3 py-2 rounded-2xl text-sm font-semibold border bg-muted/40 text-foreground border-border cursor-not-allowed"
-                      >
-                        {t}
-                      </button>
-                    ))}
+                    {TIERS.map((t) => {
+                      const on = form.preferred_tier === t;
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => update("preferred_tier", on ? "" : t)}
+                          className={`px-3 py-2 rounded-2xl text-sm font-semibold border transition-colors ${
+                            on
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-muted/40 text-foreground border-border hover:border-primary/50"
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
-                <div className="space-y-2 opacity-40">
+                <div className="space-y-2">
                   <Label>Campaign description</Label>
                   <Textarea
                     rows={5}
                     value={form.description}
                     onChange={(e) => update("description", e.target.value)}
                     placeholder="Describe your goals, deliverables, and creative direction..."
-                    disabled
                   />
                 </div>
               </motion.div>
@@ -336,10 +397,10 @@ function CampaignMatchInner() {
                 <div className="bg-muted/30 rounded-2xl p-5 space-y-3 border border-border/40">
                   <SummaryRow label="Campaign" value={form.name} />
                   <SummaryRow label="Brand IG" value={form.brand_instagram} />
-                  <SummaryRow label="Max budget" value={`$${Number(form.max_budget).toLocaleString()}`} />
+                  <SummaryRow label="Max budget" value={hasBudget ? `$${Number(form.max_budget).toLocaleString()}` : "No limit"} />
                   <SummaryRow label="Audience" value={form.target_audience.join(", ") || "—"} />
-                  <SummaryRow label="Tier" value={form.preferred_tier} />
-                  <SummaryRow label="Description" value={form.description} />
+                  <SummaryRow label="Tier" value={form.preferred_tier || "—"} />
+                  <SummaryRow label="Description" value={form.description || "—"} />
                 </div>
               </motion.div>
             )}
@@ -351,7 +412,7 @@ function CampaignMatchInner() {
               variant="ghost"
               disabled={submitting}
               className="rounded-2xl"
-              onClick={() => (step > 1 ? setStep(step - 1) : navigate("/"))}
+              onClick={() => (step > 1 ? setStep(step - 1) : navigate(-1))}
             >
               <ChevronLeft className="w-4 h-4" /> Back
             </Button>
@@ -372,53 +433,38 @@ function CampaignMatchInner() {
         </div>
 
         {/* Results */}
-        {submitting && !results && (
+        {busy && !results && (
           <div className="tile p-10 mt-8 flex flex-col items-center text-center">
             <Loader2 className="w-8 h-8 animate-spin text-primary mb-3" />
-            <p className="text-sm text-muted-foreground">Finding your top creator matches...</p>
-            {stage && <p className="text-xs text-muted-foreground mt-1">{stage}</p>}
+            <p className="text-sm font-medium">{job.stage || "Finding your top creator matches..."}</p>
+            <p className="text-xs text-muted-foreground mt-1">
+              First run for a brand can take a few minutes. You can leave this page and come back.
+            </p>
+            {(job.status === "starting" || job.status === "running") && (
+              <Button variant="ghost" size="sm" className="mt-4 rounded-2xl" onClick={() => void job.cancel()}>
+                Cancel
+              </Button>
+            )}
           </div>
         )}
 
         {results && (
           <section className="mt-10">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div className="flex items-center gap-2">
-                <Trophy className="w-5 h-5 text-primary" />
-                <h2 className="text-xl font-bold">Top 10 matches</h2>
-              </div>
-              {v2 && (
-                <div className="inline-flex rounded-2xl border border-border p-1 bg-muted/30" role="tablist" aria-label="Matching method">
-                  {([["classifier", "Classifier"], ["classifier_reranker", "Classifier + Re-ranker"]] as [Mode, string][]).map(([m, label]) => (
-                    <button key={m} type="button" role="tab" aria-selected={mode === m} onClick={() => setMode(m)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors ${mode === m ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}>
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              )}
+            <div className="flex items-center gap-2 mb-4">
+              <Trophy className="w-5 h-5 text-primary" />
+              <h2 className="text-xl font-bold">Top 10 matches</h2>
             </div>
-            {v2 && (
-              <p className="text-xs text-muted-foreground mb-4">
-                Brand classified as <span className="font-semibold text-foreground">{v2.classifier.brand_category}</span>{" "}
-                ({Math.round(v2.classifier.brand_category_confidence * 100)}%) from {v2.brand.posts_analysed} posts.{" "}
-                {mode === "classifier"
-                  ? "Classifier mode: creators in the same category, ordered by embedding similarity."
-                  : `Re-ranker mode (${v2.classifier_reranker.model === "warm" ? `using ${v2.classifier_reranker.seeds_used.length} past collaborators` : "profile only"}): ranks every creator on content fit, partnership history and audience; category is a soft signal, not a filter. Score = percentile among 33.5k creators.`}
-              </p>
-            )}
             <div className="grid gap-4 md:grid-cols-2">
               {results.map((r, i) => {
-                const overBudget = r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
+                const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
                 return (
                   <motion.article
                     key={r.id}
                     initial={{ opacity: 0, y: 20 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.06 }}
-                    className="tile p-5 flex flex-col gap-3"
+                    className="tile p-5 flex items-center gap-4"
                   >
-                    <div className="flex items-center gap-4">
                     <div className="relative shrink-0">
                       {r.avatar_url ? (
                         <img src={r.avatar_url} alt={r.name} className="w-14 h-14 rounded-full object-cover" />
@@ -434,16 +480,21 @@ function CampaignMatchInner() {
                     <div className="flex-1 min-w-0">
                       <h3 className="font-bold truncate">{r.name}</h3>
                       <p className="text-xs text-muted-foreground truncate">{r.niche}</p>
+                      {r.reason && (
+                        <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">{r.reason}</p>
+                      )}
                       <p className="text-xs mt-1">
-                        Engagement <span className="font-semibold text-foreground">{r.engagement_rate}%</span>
+                        {r.engagement_rate != null && (
+                          <>Engagement <span className="font-semibold text-foreground">{r.engagement_rate}%</span></>
+                        )}
                         {r.rate_per_post != null && (
-                          <> · Rate <span className="font-semibold text-foreground">${formatFollowers(r.rate_per_post)}</span></>
+                          <>{r.engagement_rate != null ? " · " : ""}Rate <span className="font-semibold text-foreground">${formatFollowers(r.rate_per_post)}</span></>
                         )}
                       </p>
                     </div>
                     <div className="flex flex-col items-end gap-1.5 shrink-0">
                       <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${scoreColor(r.match_score)}`}>
-                        {v2 ? `Top ${Math.max(0.1, 100 - r.match_score).toFixed(1)}%` : `${r.match_score.toFixed(2)}% match`}
+                        {r.match_score.toFixed(2)}% match
                       </span>
                       {r.rate_per_post != null && (
                         <span
@@ -457,24 +508,6 @@ function CampaignMatchInner() {
                         </span>
                       )}
                     </div>
-                    </div>
-                    {r.reasons && r.reasons.length > 0 && (
-                      <ul className="text-xs text-muted-foreground space-y-1 border-t border-border/40 pt-2">
-                        {r.reasons.map((x, k) => (
-                          <li key={k} className="flex gap-2"><span className="text-primary">•</span><span>{x.text}</span></li>
-                        ))}
-                      </ul>
-                    )}
-                    {UUID_RE.test(r.id) && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="rounded-2xl self-end"
-                        onClick={() => setInquiryFor(r)}
-                      >
-                        Send inquiry
-                      </Button>
-                    )}
                   </motion.article>
                 );
               })}
@@ -482,13 +515,6 @@ function CampaignMatchInner() {
           </section>
         )}
       </div>
-      <InquiryFormDialog
-        open={inquiryFor !== null}
-        onOpenChange={(v) => !v && setInquiryFor(null)}
-        influencerId={inquiryFor?.id ?? ""}
-        influencerName={inquiryFor?.name ?? ""}
-        campaign={{ id: campaignId, name: form.name }}
-      />
     </main>
   );
 }

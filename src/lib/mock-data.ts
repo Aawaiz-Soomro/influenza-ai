@@ -9,7 +9,7 @@ export interface Influencer {
   following: number;
   posts: number;
   engagement: number; // percent
-  similarity: number; // 0-100
+  similarity?: number; // 0-100, no longer shown anywhere
   image?: string;
 }
 
