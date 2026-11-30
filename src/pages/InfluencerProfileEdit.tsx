@@ -37,7 +37,7 @@ const empty: Form = {
 };
 
 function InfluencerProfileEditInner() {
-  useEffect(() => { document.title = "Edit Profile | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Edit Profile | Influenza"; }, []);
   const navigate = useNavigate();
   const { authId, influencerId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

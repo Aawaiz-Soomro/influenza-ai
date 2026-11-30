@@ -83,7 +83,7 @@ const formatCount = (n: number | null) => {
 };
 
 function BrandCampaignsInner() {
-  useEffect(() => { document.title = "Campaigns | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Campaigns | Influenza"; }, []);
   const navigate = useNavigate();
   const { brandId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

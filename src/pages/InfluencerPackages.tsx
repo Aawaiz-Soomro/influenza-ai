@@ -34,7 +34,7 @@ const tierStyle = (t: Tier) =>
   : "bg-muted text-muted-foreground border-border";
 
 function InfluencerPackagesInner() {
-  useEffect(() => { document.title = "Packages | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Packages | Influenza"; }, []);
   const navigate = useNavigate();
   const { influencerId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

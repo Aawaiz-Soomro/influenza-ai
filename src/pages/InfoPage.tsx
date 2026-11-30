@@ -8,7 +8,7 @@ type Section = { heading: string; body: string[] };
 const PAGES: Record<"privacy" | "terms" | "contact", { title: string; intro: string; sections: Section[] }> = {
   privacy: {
     title: "Privacy",
-    intro: "MatchEngine is a Final Year Project at FAST-NUCES. This page explains what data the platform keeps and why.",
+    intro: "Influenza is a Final Year Project at FAST-NUCES. This page explains what data the platform keeps and why.",
     sections: [
       {
         heading: "Accounts",
@@ -40,7 +40,7 @@ const PAGES: Record<"privacy" | "terms" | "contact", { title: string; intro: str
   },
   terms: {
     title: "Terms of use",
-    intro: "MatchEngine is an academic prototype built for a Final Year Project. By using it you agree to these simple terms.",
+    intro: "Influenza is an academic prototype built for a Final Year Project. By using it you agree to these simple terms.",
     sections: [
       {
         heading: "Prototype",
@@ -64,7 +64,7 @@ const PAGES: Record<"privacy" | "terms" | "contact", { title: string; intro: str
   },
   contact: {
     title: "Contact",
-    intro: "MatchEngine was built by a student team as their Final Year Project at FAST-NUCES.",
+    intro: "Influenza was built by a student team as their Final Year Project at FAST-NUCES.",
     sections: [
       {
         heading: "Questions or feedback",
@@ -79,7 +79,7 @@ const PAGES: Record<"privacy" | "terms" | "contact", { title: string; intro: str
 
 export default function InfoPage({ page }: { page: keyof typeof PAGES }) {
   const p = PAGES[page];
-  useEffect(() => { document.title = `${p.title} | MatchEngine`; }, [p.title]);
+  useEffect(() => { document.title = `${p.title} | Influenza`; }, [p.title]);
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col">
       <Navbar />

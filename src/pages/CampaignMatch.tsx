@@ -141,7 +141,7 @@ async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
 }
 
 function CampaignMatchInner() {
-  useEffect(() => { document.title = "Campaign Match | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Campaign Match | Influenza"; }, []);
   const { brandId, loading: idsLoading } = useUserIds();
   const navigate = useNavigate();
   const [step, setStep] = useState(1);

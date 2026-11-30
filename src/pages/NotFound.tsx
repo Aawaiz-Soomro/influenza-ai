@@ -5,7 +5,7 @@ import { Navbar } from "@/components/home/Navbar";
 import { Footer } from "@/components/home/Footer";
 
 const NotFound = () => {
-  useEffect(() => { document.title = "Page not found | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Page not found | Influenza"; }, []);
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col">

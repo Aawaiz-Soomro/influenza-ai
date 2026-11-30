@@ -15,13 +15,17 @@ import { BrandNavbar } from "@/components/brand/BrandNavbar";
 type SortDirection = "high" | "low";
 
 function BrandExploreInner() {
-  useEffect(() => { document.title = "Explore | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Explore | Influenza"; }, []);
 
   // ?q= comes from the search box in the top bar
   const [searchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState(searchParams.get("q") ?? "");
   useEffect(() => { setSearchTerm(searchParams.get("q") ?? ""); }, [searchParams]);
-  const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(null);
+  // ?category= comes from the category tiles on the home page
+  const catParam = searchParams.get("category");
+  const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(
+    CATEGORIES.some((c) => c.key === catParam) ? (catParam as CategoryKey) : null,
+  );
   const [sortBy, setSortBy] = useState<"followers" | "engagement">("followers");
   const [sortDirection, setSortDirection] = useState<SortDirection>("high");
   const [tier, setTier] = useState<string | null>(null);

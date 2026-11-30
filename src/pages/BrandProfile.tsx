@@ -33,7 +33,7 @@ const empty: Form = {
 };
 
 function BrandProfileInner() {
-  useEffect(() => { document.title = "Brand Profile | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Brand Profile | Influenza"; }, []);
   const navigate = useNavigate();
   const { authId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

@@ -15,7 +15,7 @@ const AUDIENCE_OPTIONS = ["GenZ", "Millennials", "Parents", "Tech Enthusiasts", 
 const TIER_OPTIONS = ["Nano", "Micro", "Macro", "Mega"];
 
 function BrandNewCampaignInner() {
-  useEffect(() => { document.title = "New Campaign | MatchEngine"; }, []);
+  useEffect(() => { document.title = "New Campaign | Influenza"; }, []);
   const navigate = useNavigate();
   const { brandId, loading: idsLoading } = useUserIds();
   

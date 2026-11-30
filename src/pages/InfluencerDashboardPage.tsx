@@ -20,7 +20,7 @@ type Booking = {
 };
 
 function InfluencerDashboardInner() {
-  useEffect(() => { document.title = "Influencer Dashboard | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Influencer Dashboard | Influenza"; }, []);
   const navigate = useNavigate();
   const { loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

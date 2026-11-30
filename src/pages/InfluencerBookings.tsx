@@ -18,7 +18,7 @@ const inFilter = (c: Collab, f: Filter) =>
   f === "all" ? true : f === "pending" ? c.status === "pending" : f === "active" ? ACTIVE_STATUSES.includes(c.status) : c.status === "completed";
 
 function InfluencerBookingsInner() {
-  useEffect(() => { document.title = "Bookings | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Bookings | Influenza"; }, []);
   const navigate = useNavigate();
   const { influencerId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

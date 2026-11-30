@@ -111,7 +111,7 @@ const Auth = () => {
           <h1 className="text-2xl font-extrabold tracking-tight">
             Welcome to{" "}
             <span className="bg-gradient-to-r from-primary to-primary-glow bg-clip-text text-transparent">
-              MatchEngine
+              Influenza
             </span>
           </h1>
           <p className="mt-2 text-muted-foreground text-sm">

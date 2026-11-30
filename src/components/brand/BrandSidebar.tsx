@@ -35,7 +35,7 @@ export const BrandSidebar = () => {
           <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
             <Zap className="w-5 h-5 text-primary-foreground" />
           </div>
-          {open && <span className="font-bold text-foreground font-serif">MatchEngine</span>}
+          {open && <span className="font-bold text-foreground font-serif">Influenza</span>}
         </div>
 
         <nav className="p-4 space-y-2 flex-1">

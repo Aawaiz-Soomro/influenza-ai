@@ -18,7 +18,7 @@ type Influencer = {
 };
 
 function BrandCategoriesInner() {
-  useEffect(() => { document.title = "Categories | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Categories | Influenza"; }, []);
   
   const { loading: idsLoading } = useUserIds();
   const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(null);

@@ -17,7 +17,7 @@ type Campaign = {
 };
 
 function BrandDashboardInner() {
-  useEffect(() => { document.title = "Brand Dashboard | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Brand Dashboard | Influenza"; }, []);
   const navigate = useNavigate();
   const { brandId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);

@@ -40,7 +40,7 @@ function nicheToCategory(niche?: string | null) {
 }
 
 function InfluencerProfileInner() {
-  useEffect(() => { document.title = "Influencer Profile | MatchEngine"; }, []);
+  useEffect(() => { document.title = "Influencer Profile | Influenza"; }, []);
   const navigate = useNavigate();
   const { influencerId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);
