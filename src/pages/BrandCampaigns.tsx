@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Calendar, DollarSign, FolderKanban, Loader2, Plus, Sparkles, Tags, Trash2 } from "lucide-react";
+import { Calendar, FolderKanban, Loader2, Plus, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -329,8 +329,7 @@ function BrandCampaignsInner() {
                           <div>
                             <dt className="text-muted-foreground uppercase tracking-wider font-bold text-[10px]">Max budget</dt>
                             <dd className="text-foreground mt-0.5 inline-flex items-center gap-1">
-                              <DollarSign className="w-3 h-3" />
-                              {c.max_budget ? Number(c.max_budget).toLocaleString() : "No limit"}
+                              {c.max_budget ? `PKR ${Number(c.max_budget).toLocaleString()}` : "No limit"}
                             </dd>
                           </div>
                           <div>
@@ -418,7 +417,7 @@ function BrandCampaignsInner() {
                                         : "Not on the platform yet"}
                                     </p>
                                     {info && !info.is_claimed && (
-                                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-300 border-orange-500/30">
+                                      <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30">
                                         Unclaimed profile
                                       </span>
                                     )}

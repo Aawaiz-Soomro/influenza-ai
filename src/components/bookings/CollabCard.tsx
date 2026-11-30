@@ -136,7 +136,7 @@ export function CollabCard({ c, role, onChanged }: { c: Collab; role: Role; onCh
       </div>
 
       {c.status === "awaiting_creator" && (
-        <p className="text-xs rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-200 px-3 py-2">
+        <p className="text-xs rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-200 px-3 py-2">
           This creator is not on the platform yet. Your request is saved and reaches them as soon as they join and claim their profile.
         </p>
       )}
@@ -188,7 +188,7 @@ export function CollabCard({ c, role, onChanged }: { c: Collab; role: Role; onCh
 
       {c.review && (
         <div className="rounded-xl border border-border/60 bg-background/40 p-3 text-xs space-y-1">
-          <p className="inline-flex items-center gap-0.5 text-amber-300">
+          <p className="inline-flex items-center gap-0.5 text-amber-500">
             {[1, 2, 3, 4, 5].map((n) => <Star key={n} className={`w-3.5 h-3.5 ${n <= c.review!.rating ? "fill-current" : "opacity-30"}`} />)}
           </p>
           {c.review.comment && <p className="text-foreground">{c.review.comment}</p>}
@@ -210,7 +210,7 @@ export function CollabCard({ c, role, onChanged }: { c: Collab; role: Role; onCh
                 {action === "review" && (
                   <div className="flex items-center gap-1">
                     {[1, 2, 3, 4, 5].map((n) => (
-                      <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} stars`} className="text-amber-300">
+                      <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} stars`} className="text-amber-500">
                         <Star className={`w-6 h-6 ${n <= rating ? "fill-current" : "opacity-30"}`} />
                       </button>
                     ))}

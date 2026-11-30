@@ -89,20 +89,20 @@ export const bookingStatusLabel = (status: string | null | undefined) =>
 export const bookingStatusTone = (status: string | null | undefined) => {
   switch (status) {
     case "awaiting_creator":
-      return "bg-orange-500/15 text-orange-300 border-orange-500/30";
+      return "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30";
     case "pending":
-      return "bg-amber-500/15 text-amber-300 border-amber-500/30";
+      return "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30";
     case "confirmed":
-      return "bg-sky-500/15 text-sky-300 border-sky-500/30";
+      return "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30";
     case "in_progress":
     case "active":
-      return "bg-emerald-500/15 text-emerald-300 border-emerald-500/30";
+      return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
     case "delivered":
-      return "bg-violet-500/15 text-violet-300 border-violet-500/30";
+      return "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30";
     case "completed":
-      return "bg-blue-500/15 text-blue-300 border-blue-500/30";
+      return "bg-blue-500/15 text-blue-700 dark:text-blue-300 border-blue-500/30";
     case "declined":
-      return "bg-red-500/15 text-red-300 border-red-500/30";
+      return "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30";
     default:
       return "bg-muted text-muted-foreground border-border";
   }

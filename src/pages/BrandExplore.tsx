@@ -174,7 +174,7 @@ function BrandExploreInner() {
                                 </span>
                               )}
                               {!inf.claimed && (
-                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border bg-orange-500/15 text-orange-300 border-orange-500/30 mt-1">
+                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30 mt-1">
                                   Unclaimed
                                 </span>
                               )}

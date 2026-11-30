@@ -547,7 +547,7 @@ function CampaignMatchInner() {
                         {r.niche}{r.tier ? ` · ${r.tier}` : ""}
                       </p>
                       {r.claimed === false && (
-                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-300 border-orange-500/30">
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30">
                           Not on the platform yet
                         </span>
                       )}

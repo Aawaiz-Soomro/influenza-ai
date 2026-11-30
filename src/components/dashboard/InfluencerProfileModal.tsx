@@ -21,6 +21,8 @@ interface InfluencerRow {
   tiktok_handle: string | null;
   youtube_handle: string | null;
   twitter_handle: string | null;
+  is_claimed?: boolean | null;
+  follower_tier?: string | null;
 }
 
 interface PackageRow {
@@ -72,7 +74,7 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
       setPackages([]);
       const { data: row } = await supabase
         .from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle")
+        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier")
         .eq("id", influencerId)
         .maybeSingle();
       if (cancelled) return;
@@ -112,7 +114,7 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
 
       const { data: row } = await supabase
         .from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle")
+        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier")
         .eq("name", username)
         .maybeSingle();
 
@@ -226,9 +228,19 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
                     </div>
                   )}
 
+                  {inf.is_claimed === false && (
+                    <p className="text-xs rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-200 px-3 py-2">
+                      <span className="font-bold">Unclaimed profile.</span> This creator is in our AI's dataset but has not joined
+                      the platform yet. Prices are estimates for their {inf.follower_tier ?? "follower"} tier. A request you send waits
+                      until they join and claim this profile.
+                    </p>
+                  )}
+
                   {/* Packages */}
                   <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">Packages</h3>
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">
+                      Packages{inf.is_claimed === false ? " (estimated)" : ""}
+                    </h3>
                     {packages.length === 0 ? (
                       <div className="text-sm text-muted-foreground bg-muted/40 rounded-xl p-4">No packages available.</div>
                     ) : (

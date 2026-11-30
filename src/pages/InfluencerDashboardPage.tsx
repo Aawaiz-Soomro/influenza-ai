@@ -106,7 +106,7 @@ function InfluencerDashboardInner() {
               <button
                 type="button"
                 onClick={() => navigate("/influencer/bookings")}
-                className="w-full text-left bg-amber-500/10 border border-amber-500/30 rounded-2xl px-5 py-4 text-sm text-amber-200 hover:bg-amber-500/15 transition-colors"
+                className="w-full text-left bg-amber-500/10 border border-amber-500/30 rounded-2xl px-5 py-4 text-sm text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 transition-colors"
               >
                 <span className="font-bold">{requestCount} brand request{requestCount === 1 ? "" : "s"} waiting for your answer.</span>{" "}
                 Open Bookings to accept or decline.
