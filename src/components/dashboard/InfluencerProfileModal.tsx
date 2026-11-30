@@ -1,13 +1,9 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-
-import { X, Instagram, Youtube, Twitter, Music2, Users, TrendingUp, DollarSign, Star } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { X, Instagram, Youtube, Twitter, Music2, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { CATEGORY_MAP, type CategoryKey } from "@/lib/categories";
 import { formatFollowers } from "@/lib/mock-data";
 import { InquiryFormDialog } from "./InquiryFormDialog";
-import { RatingStars } from "@/components/RatingStars";
 import { useRole } from "@/hooks/useRole";
 
 interface InfluencerRow {
@@ -17,6 +13,7 @@ interface InfluencerRow {
   bio: string | null;
   avatar_url: string | null;
   follower_count: number | null;
+  post_count: number | null;
   engagement_rate: number | null;
   rate_per_post: number | null;
   instagram_handle: string | null;
@@ -35,18 +32,6 @@ interface PackageRow {
   name: string | null;
   price: number | null;
   delivery_days: number | null;
-}
-
-function nicheToCategory(niche?: string | null): CategoryKey {
-  const n = (niche ?? "").toLowerCase();
-  if (n.includes("beauty") || n.includes("skin")) return "beauty";
-  if (n.includes("food")) return "food";
-  if (n.includes("fit") || n.includes("health") || n.includes("gym")) return "fitness";
-  if (n.includes("family") || n.includes("parent")) return "family";
-  if (n.includes("travel")) return "travel";
-  if (n.includes("interior") || n.includes("home")) return "interior";
-  if (n.includes("pet") || n.includes("animal")) return "pet";
-  return "fashion";
 }
 
 interface ReviewRow {
@@ -68,38 +53,32 @@ async function loadExtras(id: string): Promise<{ packages: PackageRow[]; reviews
   return { packages: (pkgs.data as PackageRow[]) ?? [], reviews: (revs.data as ReviewRow[]) ?? [] };
 }
 
-interface ModalProps {
-  /** Controlled mode: open modal for this influencer id (used by BrandExplore). */
-  influencerId?: string;
-  onClose?: () => void;
+interface Props {
+  influencerId: string;
+  onClose: () => void;
 }
 
-export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {}) => {
-  const [open, setOpenState] = useState(!!influencerId);
-  const setOpen = (v: boolean) => {
-    setOpenState(v);
-    if (!v) onClose?.();
-  };
-  const [loading, setLoading] = useState(false);
+/** Creator profile as a panel that slides in from the right, so the list behind it stays in place. */
+export const InfluencerProfileModal = ({ influencerId, onClose }: Props) => {
+  const [open, setOpen] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [inf, setInf] = useState<InfluencerRow | null>(null);
   const [packages, setPackages] = useState<PackageRow[]>([]);
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [inquiryOpen, setInquiryOpen] = useState(false);
   const { role } = useRole();
-  
 
-  // Controlled mode: load by id
   useEffect(() => {
-    if (!influencerId) return;
     let cancelled = false;
     (async () => {
-      setOpenState(true);
+      setOpen(true);
       setLoading(true);
       setInf(null);
       setPackages([]);
+      setReviews([]);
       const { data: row } = await supabase
         .from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier, rating_avg, rating_count")
+        .select("id, name, niche, bio, avatar_url, follower_count, post_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier, rating_avg, rating_count")
         .eq("id", influencerId)
         .maybeSingle();
       if (cancelled) return;
@@ -115,145 +94,90 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
     return () => { cancelled = true; };
   }, [influencerId]);
 
-  // Listen for "View Profile" button clicks via event delegation
+  // Esc closes (unless the inquiry form on top of it is open)
   useEffect(() => {
-    if (influencerId) return; // controlled mode: no click delegation
-    const handler = async (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (!target) return;
-      const btn = target.closest("button");
-      if (!btn || btn.textContent?.trim() !== "View Profile") return;
-      const article = btn.closest("article");
-      if (!article) return;
-      const heading = article.querySelector("h3");
-      const username = heading?.textContent?.trim();
-      if (!username) return;
-
-      e.preventDefault();
-      setOpen(true);
-      setLoading(true);
-      setInf(null);
-      setPackages([]);
-      setReviews([]);
-
-      // names are not unique among 33.5k creators: prefer the one on the platform
-      const { data: rows } = await supabase
-        .from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, rate_per_post, instagram_handle, tiktok_handle, youtube_handle, twitter_handle, is_claimed, follower_tier, rating_avg, rating_count")
-        .eq("name", username)
-        .order("is_claimed", { ascending: false })
-        .limit(1);
-      const row = (rows ?? [])[0] as InfluencerRow | undefined;
-
-      if (row) {
-        setInf(row);
-        const extras = await loadExtras(row.id);
-        setPackages(extras.packages);
-        setReviews(extras.reviews);
-      }
-      setLoading(false);
-    };
-
-    document.addEventListener("click", handler, true);
-    return () => document.removeEventListener("click", handler, true);
-  }, [influencerId]);
-
-  // ESC to close
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
+    if (!open || inquiryOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  }, [open, inquiryOpen]);
 
-  const cat = inf ? CATEGORY_MAP[nicheToCategory(inf.niche)] : null;
+  const h3 = "text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground mb-2.5";
+  const stat = (v: string, l: string) => (
+    <div>
+      <b className="block font-serif font-medium text-[22px] tracking-[-0.02em]">{v}</b>
+      <span className="text-xs text-muted-foreground">{l}</span>
+    </div>
+  );
 
   return (
     <>
-      <AnimatePresence>
+      <AnimatePresence onExitComplete={onClose}>
         {open && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-50 bg-background/70 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
-            onClick={() => setOpen(false)}
-          >
+          <>
             <motion.div
-              initial={{ opacity: 0, y: 20, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: 0.98 }}
-              transition={{ duration: 0.25 }}
-              className="tile relative w-full max-w-3xl my-8 p-6 md:p-8"
-              onClick={(e) => e.stopPropagation()}
+              key="veil"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-50 bg-black/15"
+              onClick={() => setOpen(false)}
+            />
+            <motion.aside
+              key="panel"
+              role="dialog"
+              aria-modal="true"
+              aria-label={inf ? `@${inf.name}` : "Creator profile"}
+              initial={{ x: "100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "100%" }}
+              transition={{ type: "tween", duration: 0.25, ease: "easeOut" }}
+              className="fixed top-0 right-0 bottom-0 z-50 w-full sm:w-[440px] bg-background shadow-[-30px_0_60px_-30px_rgba(0,0,0,0.3)] overflow-y-auto p-6 sm:p-7"
             >
               <button
                 aria-label="Close"
                 onClick={() => setOpen(false)}
-                className="absolute top-4 right-4 w-9 h-9 rounded-full bg-muted/40 hover:bg-muted text-foreground flex items-center justify-center transition-colors"
+                className="absolute right-5 top-5 inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground"
               >
-                <X className="w-4 h-4" />
+                Close <X className="w-4 h-4" />
               </button>
 
-              {loading && (
-                <div className="py-20 text-center text-muted-foreground text-sm">Loading profile…</div>
-              )}
+              {loading && <div className="py-24 text-center text-muted-foreground text-sm">Loading profile…</div>}
+              {!loading && !inf && <div className="py-24 text-center text-muted-foreground text-sm">Profile not found.</div>}
 
-              {!loading && !inf && (
-                <div className="py-20 text-center text-muted-foreground text-sm">Profile not found.</div>
-              )}
-
-              {!loading && inf && cat && (
-                <div className="space-y-6">
+              {!loading && inf && (
+                <div>
                   {/* Header */}
-                  <div className="flex items-start gap-4">
+                  <div className="flex items-center gap-4 mt-6 mb-4">
                     {inf.avatar_url ? (
-                      <img src={inf.avatar_url} alt={inf.name} className="w-20 h-20 rounded-full object-cover" />
+                      <img src={inf.avatar_url} alt="" className="w-[84px] h-[84px] rounded-full object-cover bg-muted shrink-0" />
                     ) : (
-                      <div
-                        className="w-20 h-20 rounded-full flex items-center justify-center"
-                        style={{ backgroundColor: `${cat.hex}33` }}
-                      >
-                        <cat.icon className="w-8 h-8" style={{ color: cat.hex }} />
-                      </div>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <h2 className="text-2xl font-bold truncate">{inf.name}</h2>
-                      <span
-                        className="inline-flex items-center gap-1 mt-2 px-2.5 py-1 rounded-full text-[11px] font-semibold"
-                        style={{ backgroundColor: `${cat.hex}26`, color: cat.hex }}
-                      >
-                        {inf.niche ?? cat.label}
+                      <span className="w-[84px] h-[84px] rounded-full bg-muted shrink-0 flex items-center justify-center text-2xl font-bold text-muted-foreground">
+                        {inf.name?.[0]?.toUpperCase()}
                       </span>
-                      {inf.follower_tier && (
-                        <span className="inline-flex items-center mt-2 ml-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-border text-muted-foreground">
-                          {inf.follower_tier}
-                        </span>
-                      )}
-                      <div className="mt-2">
-                        <RatingStars avg={inf.rating_avg} count={inf.rating_count} />
-                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <h2 className="font-serif font-medium text-[28px] leading-[1.1] tracking-[-0.03em] truncate">@{inf.name}</h2>
+                      <p className="text-sm text-muted-foreground mt-1 flex flex-wrap items-center gap-x-1.5">
+                        <i className={`inline-block w-[7px] h-[7px] rounded-full ${inf.is_claimed ? "bg-[#2F6B4F]" : "bg-[#C9C1B4]"}`} />
+                        {inf.is_claimed ? "On Influenza" : "Not joined yet"}
+                        {inf.niche && <span className="capitalize">· {inf.niche}</span>}
+                        {inf.follower_tier && <span>· {inf.follower_tier}</span>}
+                        {!!inf.rating_count && <span>· ★ {Number(inf.rating_avg).toFixed(1)} ({inf.rating_count})</span>}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Bio */}
-                  {inf.bio && (
-                    <p className="text-sm text-muted-foreground leading-relaxed">{inf.bio}</p>
-                  )}
+                  {inf.bio && <p className="text-[14.5px] leading-relaxed">{inf.bio}</p>}
 
-                  {/* Stats */}
-                  <div className="grid grid-cols-3 gap-3">
-                    <StatBlock icon={<Users className="w-4 h-4" />} label="Followers" value={formatFollowers(inf.follower_count ?? 0)} />
-                    <StatBlock icon={<TrendingUp className="w-4 h-4" />} label="Engagement" value={`${inf.engagement_rate ?? 0}%`} />
-                    <StatBlock icon={<DollarSign className="w-4 h-4" />} label="Rate / post" value={inf.rate_per_post ? `PKR ${formatFollowers(inf.rate_per_post)}` : "—"} />
+                  <div className="flex gap-6 py-4 my-4 border-y border-border">
+                    {stat(formatFollowers(inf.follower_count ?? 0), "Followers")}
+                    {stat(`${inf.engagement_rate ?? 0}%`, "Engagement")}
+                    {inf.post_count != null && stat(inf.post_count.toLocaleString(), "Posts")}
                   </div>
 
-                  {/* Socials */}
                   {(inf.instagram_handle || inf.tiktok_handle || inf.youtube_handle || inf.twitter_handle) && (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-2 mb-5">
                       {inf.instagram_handle && <Social icon={<Instagram className="w-3.5 h-3.5" />} handle={inf.instagram_handle} />}
                       {inf.tiktok_handle && <Social icon={<Music2 className="w-3.5 h-3.5" />} handle={inf.tiktok_handle} />}
                       {inf.youtube_handle && <Social icon={<Youtube className="w-3.5 h-3.5" />} handle={inf.youtube_handle} />}
@@ -262,77 +186,64 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
                   )}
 
                   {inf.is_claimed === false && (
-                    <p className="text-xs rounded-xl border border-orange-500/30 bg-orange-500/10 text-orange-700 dark:text-orange-200 px-3 py-2">
-                      <span className="font-bold">Unclaimed profile.</span> This creator is in our AI's dataset but has not joined
-                      the platform yet. Prices are estimates for their {inf.follower_tier ?? "follower"} tier. A request you send waits
-                      until they join and claim this profile.
+                    <p className="text-[13px] rounded-2xl bg-primary/10 px-4 py-3 mb-5">
+                      <b className="font-semibold">Not on Influenza yet.</b> This creator is in our AI's dataset. Prices are estimates for
+                      their {inf.follower_tier ?? "follower"} tier, and a request you send waits until they join and claim this profile.
                     </p>
                   )}
 
-                  {/* Packages */}
-                  <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">
-                      Packages{inf.is_claimed === false ? " (estimated)" : ""}
-                    </h3>
-                    {packages.length === 0 ? (
-                      <div className="text-sm text-muted-foreground bg-muted/40 rounded-xl p-4">No packages available.</div>
-                    ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {packages.map((p) => (
-                          <div key={p.id} className="bg-muted/40 rounded-xl p-4 border border-border/40">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-[10px] uppercase tracking-wider font-bold text-primary">{p.tier ?? "Package"}</span>
-                              {p.price != null && <span className="font-bold text-sm">PKR {formatFollowers(p.price)}</span>}
-                            </div>
-                            <div className="font-semibold text-sm">{p.name ?? "—"}</div>
-                            {p.delivery_days != null && (
-                              <div className="text-xs text-muted-foreground mt-1">{p.delivery_days} day delivery</div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <h3 className={h3}>Packages{inf.is_claimed === false ? " (estimated)" : ""}</h3>
+                  {packages.length === 0 ? (
+                    <p className="text-sm text-muted-foreground mb-5">No packages yet.</p>
+                  ) : (
+                    <div className="mb-6">
+                      {packages.map((p) => (
+                        <div key={p.id} className="flex justify-between gap-4 py-3 border-b border-border text-[14.5px]">
+                          <span>
+                            <b className="font-semibold">{p.name ?? p.tier ?? "Package"}</b>
+                            {p.delivery_days != null && <small className="block text-[12.5px] text-muted-foreground">{p.delivery_days}-day delivery</small>}
+                          </span>
+                          {p.price != null && <b className="font-semibold whitespace-nowrap">PKR {p.price.toLocaleString()}</b>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-                  {/* Reviews from brands (completed bookings only) */}
                   {reviews.length > 0 && (
-                    <div>
-                      <h3 className="text-sm font-bold uppercase tracking-wider text-muted-foreground mb-3">Reviews from brands</h3>
-                      <ul className="space-y-2">
+                    <div className="mb-6">
+                      <h3 className={h3}>Reviews</h3>
+                      <ul className="space-y-3">
                         {reviews.map((r) => (
-                          <li key={r.id} className="bg-muted/40 rounded-xl p-3 border border-border/40 text-sm">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold">{r.brand_name ?? "A brand"}</span>
-                              <span className="inline-flex items-center gap-0.5 text-amber-500">
-                                {[1, 2, 3, 4, 5].map((n) => (
-                                  <Star key={n} className={`w-3.5 h-3.5 ${n <= r.rating ? "fill-current" : "opacity-30"}`} />
-                                ))}
-                              </span>
-                            </div>
-                            {r.booking_title && <div className="text-[11px] text-muted-foreground">{r.booking_title}</div>}
-                            {r.comment && <p className="mt-1">{r.comment}</p>}
-                            {r.influencer_reply && <p className="mt-1 text-xs text-muted-foreground">Creator's reply: {r.influencer_reply}</p>}
+                          <li key={r.id} className="text-sm">
+                            <span className="inline-flex gap-0.5 text-amber-500 align-middle mr-1.5">
+                              {[1, 2, 3, 4, 5].map((n) => (
+                                <Star key={n} className={`w-3.5 h-3.5 ${n <= r.rating ? "fill-current" : "opacity-30"}`} />
+                              ))}
+                            </span>
+                            {r.comment && <span>“{r.comment}”</span>}
+                            <small className="block text-muted-foreground mt-1">
+                              {r.brand_name ?? "A brand"}{r.booking_title ? ` · ${r.booking_title.replace(/\s*\(eval test\)\s*$/i, "")}` : ""}
+                            </small>
+                            {r.influencer_reply && <p className="text-xs text-muted-foreground mt-1">Reply: {r.influencer_reply}</p>}
                           </li>
                         ))}
                       </ul>
                     </div>
                   )}
 
-                  {/* Actions: only brands (or visitors, who are asked to log in) send requests */}
+                  {/* only brands (or visitors, who are asked to log in) send requests */}
                   {role !== "influencer" && (
-                    <div className="flex flex-col sm:flex-row gap-3 pt-2">
-                      <Button
-                        onClick={() => setInquiryOpen(true)}
-                        className="rounded-2xl flex-1 bg-primary/15 text-primary hover:bg-primary hover:text-primary-foreground"
-                      >
-                        Send Inquiry
-                      </Button>
-                    </div>
+                    <button
+                      onClick={() => setInquiryOpen(true)}
+                      className="w-full h-12 rounded-full bg-primary text-primary-foreground font-semibold text-[15px] hover:bg-foreground active:scale-[0.98] transition-all"
+                    >
+                      Send inquiry
+                    </button>
                   )}
                 </div>
               )}
-            </motion.div>
-          </motion.div>
+            </motion.aside>
+          </>
         )}
       </AnimatePresence>
 
@@ -346,17 +257,8 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: ModalProps = {
   );
 };
 
-const StatBlock = ({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) => (
-  <div className="bg-muted/40 rounded-xl px-3 py-3">
-    <div className="flex items-center gap-1.5 text-muted-foreground text-[10px] uppercase tracking-wider">
-      {icon}{label}
-    </div>
-    <div className="font-bold text-base mt-1">{value}</div>
-  </div>
-);
-
 const Social = ({ icon, handle }: { icon: React.ReactNode; handle: string }) => (
-  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-muted/40 text-xs font-medium">
+  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white text-xs font-medium">
     {icon}{handle}
   </span>
 );

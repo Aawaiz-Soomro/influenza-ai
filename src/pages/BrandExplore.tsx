@@ -1,321 +1,248 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { RatingStars } from "@/components/RatingStars";
-import { Search, Loader2, ArrowUpDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Loader2, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
 import { formatFollowers } from "@/lib/mock-data";
+import { supabase } from "@/lib/supabase";
 import { useInfluencers } from "@/hooks/useInfluencers";
 import { InfluencerProfileModal } from "@/components/dashboard/InfluencerProfileModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
-import { BrandNavbar } from "@/components/brand/BrandNavbar";
 
-type SortDirection = "high" | "low";
+type SortKey = "followers" | "engagement";
+const TIERS = ["Nano", "Micro", "Macro", "Mega"];
+const PAGE = 20;
+
+/** Creators per category, counted once (same base filters as the list: no "other", ≥1k followers, engagement ≤30%). */
+function useCategoryCounts() {
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let cancelled = false;
+    const base = () =>
+      supabase.from("influencers").select("id", { count: "exact", head: true })
+        .neq("niche", "other").gte("follower_count", 1000).or("engagement_rate.is.null,engagement_rate.lte.30");
+    Promise.all([
+      base().then((r) => ["all", r.count ?? 0] as const),
+      ...CATEGORIES.map((c) => base().ilike("niche", `%${c.key}%`).then((r) => [c.key, r.count ?? 0] as const)),
+    ]).then((pairs) => { if (!cancelled) setCounts(Object.fromEntries(pairs)); });
+    return () => { cancelled = true; };
+  }, []);
+  return counts;
+}
 
 function BrandExploreInner() {
   useEffect(() => { document.title = "Explore | Influenza"; }, []);
 
-  // ?q= comes from the search box in the top bar
+  // ?q= (search) and ?category= (home page tiles) can preset the filters
   const [searchParams] = useSearchParams();
   const [searchTerm, setSearchTerm] = useState(searchParams.get("q") ?? "");
   useEffect(() => { setSearchTerm(searchParams.get("q") ?? ""); }, [searchParams]);
-  // ?category= comes from the category tiles on the home page
   const catParam = searchParams.get("category");
-  const [selectedCategory, setSelectedCategory] = useState<CategoryKey | null>(
+  const [category, setCategory] = useState<CategoryKey | null>(
     CATEGORIES.some((c) => c.key === catParam) ? (catParam as CategoryKey) : null,
   );
-  const [sortBy, setSortBy] = useState<"followers" | "engagement">("followers");
-  const [sortDirection, setSortDirection] = useState<SortDirection>("high");
+  const [sortBy, setSortBy] = useState<SortKey>("followers");
+  const [direction, setDirection] = useState<"high" | "low">("high");
   const [tier, setTier] = useState<string | null>(null);
   const [maxPrice, setMaxPrice] = useState("");
   const [bookableOnly, setBookableOnly] = useState(false);
-  const [displayCount, setDisplayCount] = useState(9);
-  const [selectedInfluencerId, setSelectedInfluencerId] = useState<string | null>(null);
-  const [modalOpen, setModalOpen] = useState(false);
+  const [limit, setLimit] = useState(PAGE);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const counts = useCategoryCounts();
 
-  // Search, filters, sort and paging run in the database (the table holds ~33.5k creators).
-  // Creators already on the platform (bookable now) are listed first.
-  const { data: filtered, total, loading } = useInfluencers({
+  // Search, filters, sort and paging run in the database (~33.5k creators); creators on Influenza come first.
+  const { data, total, loading } = useInfluencers({
     search: searchTerm,
-    category: selectedCategory,
+    category,
     sortBy,
-    direction: sortDirection,
-    limit: displayCount,
+    direction,
+    limit,
     claimedFirst: true,
     tier,
     maxPrice: Number(maxPrice) > 0 ? Number(maxPrice) : null,
     bookableOnly,
   });
-  useEffect(() => { setDisplayCount(9); }, [searchTerm, selectedCategory, sortBy, sortDirection, tier, maxPrice, bookableOnly]);
+  useEffect(() => { setLimit(PAGE); }, [searchTerm, category, sortBy, direction, tier, maxPrice, bookableOnly]);
 
-  const displayed = filtered;
+  const sortOn = (k: SortKey) => {
+    if (sortBy === k) setDirection((d) => (d === "high" ? "low" : "high"));
+    else { setSortBy(k); setDirection("high"); }
+  };
+  const arrow = (k: SortKey) => (sortBy === k ? (direction === "high" ? " ↓" : " ↑") : "");
+
+  const label = "text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground mb-2";
+  const cols = "grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2.2fr)_1fr_1fr_1fr_110px] gap-3.5 items-center";
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen bg-background text-foreground">
       <BrandSidebar />
 
-      <main className="flex-1 flex flex-col">
-        <BrandNavbar />
+      <main className="flex-1 min-w-0 px-4 py-7 lg:px-11 lg:py-10 grid grid-cols-[minmax(0,1fr)] gap-7 lg:gap-9 lg:grid-cols-[230px_minmax(0,1fr)] items-start">
+        {/* Filters */}
+        <aside className="min-w-0 lg:sticky lg:top-6">
+          <h1 className="font-serif font-medium text-[34px] leading-[1.05] tracking-[-0.03em] mb-5">Explore</h1>
 
-        <div className="flex-1 px-6 py-10">
-          <div className="max-w-6xl space-y-6">
-            {/* Header */}
-            <section>
-              <h1 className="text-3xl font-bold font-serif text-foreground mb-2">Explore creators</h1>
-              <p className="text-sm text-muted-foreground">Browse all available influencers</p>
-            </section>
+          <div className="relative mb-5">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <input
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search name or handle"
+              aria-label="Search creators"
+              className="w-full h-[42px] pl-10 pr-3.5 rounded-xl border-[1.5px] border-border bg-white text-sm outline-none focus:border-foreground transition-colors"
+            />
+          </div>
 
-            {/* Search + Sort */}
-            <section className="flex flex-col sm:flex-row gap-4">
-              <div className="flex-1 relative">
-                <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <input
-                  type="text"
-                  placeholder="Search by name or category..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full h-10 pl-10 pr-4 rounded-lg bg-card border border-border text-sm text-foreground placeholder:text-muted-foreground outline-none focus:border-primary transition-colors"
-                />
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setSortBy((v) => (v === "engagement" ? "followers" : "engagement"))}
-                  className="flex items-center gap-2 px-3 py-2 rounded-lg bg-card border border-border text-sm text-foreground hover:bg-muted transition-colors"
-                >
-                  <ArrowUpDown className="w-4 h-4" />
-                  {sortBy === "engagement" ? "Engagement" : "Followers"}
-                </button>
-                <button
-                  onClick={() => setSortDirection((v) => (v === "high" ? "low" : "high"))}
-                  className="px-3 py-2 rounded-lg bg-card border border-border text-sm text-foreground hover:bg-muted transition-colors"
-                >
-                  {sortDirection === "high" ? "↓" : "↑"}
-                </button>
-              </div>
-            </section>
-
-            {/* Categories */}
-            <section>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  onClick={() => setSelectedCategory(null)}
-                  className={`flex flex-col items-center gap-2 group`}
-                >
-                  <div
-                    className="w-16 h-16 rounded-full flex items-center justify-center transition-all"
-                    style={{ background: selectedCategory === null ? "#C7522A" : "#7E6753" }}
+          <div className="mb-5">
+            <p className={label}>Category</p>
+            <div className="flex lg:flex-col gap-1.5 lg:gap-0 overflow-x-auto lg:overflow-visible -mx-4 px-4 lg:mx-0 lg:px-0 pb-1 lg:pb-0">
+              {[{ key: null, label: "All" }, ...CATEGORIES].map((c) => {
+                const on = category === c.key;
+                const n = counts[c.key ?? "all"];
+                return (
+                  <button
+                    key={c.key ?? "all"}
+                    onClick={() => setCategory(c.key as CategoryKey | null)}
+                    aria-pressed={on}
+                    className={`shrink-0 flex justify-between items-center gap-3 h-[34px] px-2.5 lg:-mx-2.5 rounded-[10px] text-[14.5px] font-semibold transition-colors ${
+                      on ? "bg-white text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-muted max-lg:bg-white/60"
+                    }`}
                   >
-                    {/* All button - use generic icon or skip */}
-                  </div>
-                  <span className={`text-xs font-medium ${selectedCategory === null ? "text-primary" : "text-foreground"}`}>
-                    All
-                  </span>
-                </button>
-                {CATEGORIES.map((cat) => {
-                  const Icon = cat.icon;
-                  const isActive = selectedCategory === cat.key;
-                  return (
-                    <button
-                      key={cat.key}
-                      onClick={() => setSelectedCategory(cat.key)}
-                      className="flex flex-col items-center gap-2 group"
-                    >
-                      <div
-                        className="w-16 h-16 rounded-full flex items-center justify-center transition-all group-hover:scale-105"
-                        style={{ background: isActive ? "#C7522A" : "#7E6753" }}
-                      >
-                        <Icon className="w-6 h-6 text-white" />
-                      </div>
-                      <span className={`text-xs font-medium text-center ${isActive ? "text-primary font-bold" : "text-foreground"}`}>
-                        {cat.label}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
+                    {c.label}
+                    {n != null && <span className="text-xs font-medium">{n.toLocaleString()}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            {/* Business filters */}
-            <section className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground mr-1">Size</span>
-              {[null, "Nano", "Micro", "Macro", "Mega"].map((t) => (
+          <div className="hidden lg:block mb-5">
+            <p className={label}>Size</p>
+            <div className="grid grid-cols-2 gap-1.5">
+              {TIERS.map((t) => (
                 <button
-                  key={t ?? "any"}
-                  type="button"
-                  onClick={() => setTier(t)}
+                  key={t}
+                  onClick={() => setTier(tier === t ? null : t)}
                   aria-pressed={tier === t}
-                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                    tier === t ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:border-primary/50"
+                  className={`h-[34px] rounded-[10px] bg-white border-[1.5px] text-[13px] font-semibold transition-colors ${
+                    tier === t ? "border-foreground text-foreground" : "border-border text-muted-foreground hover:text-foreground"
                   }`}
                 >
-                  {t ?? "Any"}
+                  {t}
                 </button>
               ))}
-              <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground ml-3 mr-1">Max price</span>
-              <input
-                type="number"
-                min={0}
-                placeholder="PKR"
-                value={maxPrice}
-                onChange={(e) => setMaxPrice(e.target.value)}
-                className="w-28 h-8 px-3 rounded-full bg-card border border-border text-xs outline-none focus:border-primary"
-              />
-              <button
-                type="button"
-                onClick={() => setBookableOnly((v) => !v)}
-                aria-pressed={bookableOnly}
-                className={`ml-3 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                  bookableOnly ? "bg-primary text-primary-foreground border-primary" : "bg-card text-foreground border-border hover:border-primary/50"
-                }`}
-              >
-                On the platform only
-              </button>
-            </section>
-
-            {/* Grid */}
-            <section>
-              <p className="text-sm text-muted-foreground mb-4">
-                {total.toLocaleString()} creators{!bookableOnly ? " · creators on the platform (bookable now) are listed first" : ""}
-              </p>
-
-              {loading && displayed.length === 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-                    <Skeleton key={i} className="h-72 rounded-2xl" />
-                  ))}
-                </div>
-              ) : displayed.length === 0 ? (
-                <div className="bg-card rounded-3xl border border-border p-12 flex flex-col items-center text-center">
-                  <p className="font-semibold text-foreground">No creators found</p>
-                  <p className="text-sm text-muted-foreground mt-1">Try adjusting your search or filters</p>
-                </div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {displayed.map((inf) => (
-                      <div key={inf.id} className="bg-card rounded-2xl border border-border p-6">
-                        {/* Header: Rank + Avatar + Name */}
-                        <div className="flex items-start justify-between mb-4">
-                          <div className="flex items-start gap-3 flex-1">
-                            {/* Rank Badge */}
-                            <div className="w-10 h-10 rounded-full bg-primary text-primary-foreground flex items-center justify-center shrink-0 font-bold text-sm">
-                              #{inf.rank}
-                            </div>
-                            
-                            {/* Avatar + Name + Category */}
-                            <div className="min-w-0 flex-1">
-                              <div className="w-12 h-12 rounded-full overflow-hidden border-2 border-primary mb-2">
-                                {inf.image ? (
-                                  <img src={inf.image} alt={inf.username} className="w-full h-full object-cover" />
-                                ) : (
-                                  <div className="w-full h-full bg-primary/20 flex items-center justify-center text-primary font-bold">
-                                    {inf.username[0]}
-                                  </div>
-                                )}
-                              </div>
-                              <h3 className="font-bold text-sm text-foreground truncate">{inf.username}</h3>
-                              <span
-                                className="inline-block px-2 py-1 rounded-full text-[10px] font-bold text-white mt-1"
-                                style={{ backgroundColor: CATEGORIES.find((c) => c.key === inf.category)?.hex }}
-                              >
-                                {CATEGORIES.find((c) => c.key === inf.category)?.label}
-                              </span>
-                              {inf.tier && (
-                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border border-border text-muted-foreground mt-1">
-                                  {inf.tier}
-                                </span>
-                              )}
-                              {!inf.claimed && (
-                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30 mt-1">
-                                  Unclaimed
-                                </span>
-                              )}
-                              {inf.claimed && (
-                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30 mt-1">
-                                  Bookable
-                                </span>
-                              )}
-                              <div className="mt-1.5">
-                                <RatingStars avg={inf.ratingAvg} count={inf.ratingCount} size="xs" showEmpty={false} />
-                              </div>
-                            </div>
-                          </div>
-                          
-                          {/* Engagement % Top Right */}
-                          <div className="text-right ml-2">
-                            <p className="text-xs text-muted-foreground">ENGAGEMENT</p>
-                            <p className="text-lg font-bold text-primary">{inf.engagement}%</p>
-                          </div>
-                        </div>
-
-                        {/* Stats Grid */}
-                        <div className="grid grid-cols-2 gap-3 mb-4">
-                          {/* Followers */}
-                          <div>
-                            <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-0.5">Followers</p>
-                            <p className="text-sm font-bold text-foreground">{formatFollowers(inf.followers)}</p>
-                          </div>
-                          
-                          {/* Following */}
-                          <div>
-                            <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-0.5">Following</p>
-                            <p className="text-sm font-bold text-foreground">{inf.following}</p>
-                          </div>
-                          
-                          {/* Posts */}
-                          <div>
-                            <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-0.5">Posts</p>
-                            <p className="text-sm font-bold text-foreground">{inf.posts}</p>
-                          </div>
-                        </div>
-
-                        {/* View Profile Button */}
-                        <Button
-                          onClick={() => {
-                            setSelectedInfluencerId(inf.id);
-                            setModalOpen(true);
-                          }}
-                          className="w-full rounded-2xl bg-primary text-primary-foreground hover:opacity-90 h-10 text-sm"
-                        >
-                          View Profile
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Load More */}
-                  {displayed.length < total && (
-                    <div className="flex justify-center mt-8">
-                      <Button
-                        onClick={() => setDisplayCount((v) => v + 9)}
-                        variant="outline"
-                        disabled={loading}
-                        className="rounded-2xl border-primary text-primary hover:bg-primary/10"
-                      >
-                        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Load more creators"}
-                      </Button>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
+            </div>
           </div>
-        </div>
+
+          <div className="hidden lg:block mb-5">
+            <p className={label}>Max price</p>
+            <input
+              type="number"
+              min={0}
+              value={maxPrice}
+              onChange={(e) => setMaxPrice(e.target.value)}
+              placeholder="PKR"
+              aria-label="Maximum price in PKR"
+              className="w-full h-[42px] px-3.5 rounded-xl border-[1.5px] border-border bg-white text-sm outline-none focus:border-foreground transition-colors"
+            />
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={bookableOnly}
+            onClick={() => setBookableOnly((v) => !v)}
+            className="w-full flex justify-between items-center text-sm font-semibold"
+          >
+            On Influenza only
+            <span className={`relative w-10 h-6 rounded-full transition-colors ${bookableOnly ? "bg-foreground" : "bg-border"}`}>
+              <span className={`absolute top-[3px] w-[18px] h-[18px] rounded-full bg-white transition-all ${bookableOnly ? "right-[3px]" : "left-[3px]"}`} />
+            </span>
+          </button>
+        </aside>
+
+        {/* List */}
+        <section className="min-w-0">
+          <div className="flex justify-between items-center mb-3.5 text-sm text-muted-foreground">
+            <span><b className="text-foreground">{loading && !data.length ? "…" : total.toLocaleString()}</b> creators</span>
+            <button className="md:hidden font-semibold text-foreground" onClick={() => sortOn(sortBy === "followers" ? "engagement" : "followers")}>
+              Sort: {sortBy === "followers" ? "Followers" : "Engagement"}{arrow(sortBy)}
+            </button>
+          </div>
+
+          <div className="bg-white rounded-[22px] px-4 sm:px-[22px] py-1.5">
+            <div className={`${cols} hidden md:grid text-xs font-bold text-muted-foreground py-3 border-b border-border`}>
+              <span>Creator</span>
+              <button className="text-left hover:text-foreground" onClick={() => sortOn("followers")}>Followers{arrow("followers")}</button>
+              <button className="text-left hover:text-foreground" onClick={() => sortOn("engagement")}>Engagement{arrow("engagement")}</button>
+              <span>Size</span>
+              <span className="text-right">From</span>
+            </div>
+
+            {loading && data.length === 0 ? (
+              Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-11 my-3 rounded-xl" />)
+            ) : data.length === 0 ? (
+              <div className="py-14 text-center">
+                <p className="font-semibold">No creators found</p>
+                <p className="text-sm text-muted-foreground mt-1">Try another search or fewer filters.</p>
+              </div>
+            ) : (
+              data.map((inf) => (
+                <button
+                  key={inf.id}
+                  onClick={() => setOpenId(inf.id)}
+                  className={`${cols} w-full text-left py-3 border-b border-border last:border-b-0 text-sm group`}
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    {inf.image ? (
+                      <img src={inf.image} alt="" loading="lazy" className="w-11 h-11 rounded-full object-cover bg-muted shrink-0" />
+                    ) : (
+                      <span className="w-11 h-11 rounded-full bg-muted shrink-0 flex items-center justify-center font-bold text-muted-foreground">
+                        {inf.username[0]?.toUpperCase()}
+                      </span>
+                    )}
+                    <span className="min-w-0">
+                      <b className="block font-semibold truncate group-hover:text-primary transition-colors">@{inf.username}</b>
+                      <small className="text-[12.5px] text-muted-foreground flex items-center gap-1.5">
+                        <i className={`inline-block w-[7px] h-[7px] rounded-full ${inf.claimed ? "bg-[#2F6B4F]" : "bg-[#C9C1B4]"}`}
+                          title={inf.claimed ? "On Influenza" : "Not joined yet"} />
+                        <span className="capitalize">{CATEGORIES.find((c) => c.key === inf.category)?.label ?? inf.category}</span>
+                        {!!inf.ratingCount && <span>· ★ {Number(inf.ratingAvg).toFixed(1)}</span>}
+                        <span className="md:hidden">· {formatFollowers(inf.followers)} · {inf.engagement}%</span>
+                      </small>
+                    </span>
+                  </span>
+                  <span className="hidden md:block font-semibold">{formatFollowers(inf.followers)}</span>
+                  <span className="hidden md:block font-semibold">{inf.engagement}%</span>
+                  <span className="hidden md:block">{inf.tier ?? "—"}</span>
+                  <span className="text-right font-semibold whitespace-nowrap">
+                    {inf.ratePerPost ? `PKR ${inf.ratePerPost.toLocaleString()}` : "—"}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+
+          {data.length > 0 && data.length < total && (
+            <div className="flex justify-center mt-6">
+              <button
+                onClick={() => setLimit((v) => v + PAGE)}
+                disabled={loading}
+                className="inline-flex items-center gap-2 h-11 px-6 rounded-full border-[1.5px] border-foreground font-semibold text-sm hover:bg-foreground hover:text-background transition-colors disabled:opacity-50"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Show more"}
+              </button>
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground mt-4 flex items-center gap-1.5">
+            <i className="inline-block w-[7px] h-[7px] rounded-full bg-[#2F6B4F]" /> On Influenza, bookable now ·
+            <i className="inline-block w-[7px] h-[7px] rounded-full bg-[#C9C1B4] ml-1" /> Not joined yet; requests wait until they claim their profile
+          </p>
+        </section>
       </main>
 
-      {/* Influencer Profile Modal */}
-      {modalOpen && selectedInfluencerId && (
-        <InfluencerProfileModal
-          influencerId={selectedInfluencerId}
-          onClose={() => {
-            setModalOpen(false);
-            setSelectedInfluencerId(null);
-          }}
-        />
-      )}
+      {openId && <InfluencerProfileModal influencerId={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
