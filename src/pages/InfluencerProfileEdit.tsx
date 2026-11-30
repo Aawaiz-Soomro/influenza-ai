@@ -9,6 +9,8 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
+import { InfluencerNavbar } from "@/components/influencer/InfluencerNavbar";
 
 type Form = {
   name: string;
@@ -128,7 +130,11 @@ function InfluencerProfileEditInner() {
   };
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10 md:px-10">
+    <div className="flex min-h-screen bg-background">
+    <InfluencerSidebar />
+    <main className="flex-1 flex flex-col">
+    <InfluencerNavbar />
+    <div className="flex-1 px-4 py-10 md:px-10">
       <div className="max-w-3xl mx-auto">
         <button
           type="button"
@@ -200,7 +206,7 @@ function InfluencerProfileEditInner() {
               <Field label="Engagement rate (%)">
                 <Input type="number" step="0.01" value={form.engagement_rate} onChange={(e) => update("engagement_rate", e.target.value)} />
               </Field>
-              <Field label="Rate per post (USD)">
+              <Field label="Rate per post (PKR)">
                 <Input type="number" value={form.rate_per_post} onChange={(e) => update("rate_per_post", e.target.value)} />
               </Field>
             </div>
@@ -236,7 +242,9 @@ function InfluencerProfileEditInner() {
           </div>
         )}
       </div>
+    </div>
     </main>
+    </div>
   );
 }
 

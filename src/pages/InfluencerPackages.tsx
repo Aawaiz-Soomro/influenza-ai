@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
 import { ArrowLeft, Loader2, Package as PackageIcon, Plus, Pencil, Trash2, Sparkles } from "lucide-react";
@@ -42,17 +42,24 @@ function InfluencerPackagesInner() {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Pkg | null>(null);
 
+  // Only this creator's packages. Never query without the id: the table holds the packages of all 33.5k creators.
+  const latest = useRef(0);
   const load = async (uid: string | null) => {
+    const ticket = ++latest.current;
+    if (!uid) { setPkgs([]); setLoading(false); return; }
     setLoading(true);
-    let q = supabase.from("influencer_packages").select("*").order("price", { ascending: true });
-    if (uid) q = q.eq("influencer_id", uid);
-    const { data, error } = await q;
+    const { data, error } = await supabase
+      .from("influencer_packages")
+      .select("*")
+      .eq("influencer_id", uid)
+      .order("price", { ascending: true });
+    if (ticket !== latest.current) return; // a newer load started meanwhile
     if (error) toast.error("Could not load packages", { description: error.message });
     else setPkgs((data ?? []) as Pkg[]);
     setLoading(false);
   };
 
-  useEffect(() => { load(influencerId ?? null); }, [influencerId]);
+  useEffect(() => { if (!idsLoading) void load(influencerId ?? null); }, [influencerId, idsLoading]);
 
   const handleDelete = async (id: string) => {
     if (!confirm("Delete this package?")) return;
@@ -140,7 +147,7 @@ function InfluencerPackagesInner() {
                     </div>
                     <p className="text-xs text-muted-foreground line-clamp-3">{p.description ?? "—"}</p>
                     <div className="grid grid-cols-3 gap-2 text-xs">
-                      <Stat label="Price" value={`$${Number(p.price).toLocaleString()}`} />
+                      <Stat label="Price" value={`PKR ${Number(p.price).toLocaleString()}`} />
                       <Stat label="Days" value={`${p.delivery_days}`} />
                       <Stat label="Revisions" value={`${p.revisions}`} />
                     </div>

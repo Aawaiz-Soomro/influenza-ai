@@ -370,9 +370,19 @@ function BrandCampaignsInner() {
                               variant="outline"
                               size="sm"
                               className="rounded-2xl"
-                              onClick={() => navigate("/campaign-match")}
+                              onClick={() => navigate(`/campaign-match?campaign=${c.id}`)}
                             >
                               <Sparkles className="w-3.5 h-3.5" /> Run AI Matching
+                            </Button>
+                          )}
+                          {matches.length > 0 && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="rounded-2xl"
+                              onClick={() => navigate(`/campaign-match?campaign=${c.id}`)}
+                            >
+                              Re-run AI matching
                             </Button>
                           )}
                           {canDelete(c) && (

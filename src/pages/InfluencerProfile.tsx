@@ -6,6 +6,9 @@ import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CATEGORY_MAP } from "@/lib/categories";
+import { formatFollowers } from "@/lib/mock-data";
+import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
+import { InfluencerNavbar } from "@/components/influencer/InfluencerNavbar";
 
 interface InfluencerRow {
   id: string;
@@ -61,7 +64,11 @@ function InfluencerProfileInner() {
   const cat = inf ? CATEGORY_MAP[nicheToCategory(inf.niche)] : null;
 
   return (
-    <main className="min-h-screen bg-background px-4 py-10 md:px-10">
+    <div className="flex min-h-screen bg-background">
+    <InfluencerSidebar />
+    <main className="flex-1 flex flex-col">
+    <InfluencerNavbar />
+    <div className="flex-1 px-4 py-10 md:px-10">
       <div className="max-w-3xl mx-auto">
         <button
           type="button"
@@ -107,7 +114,7 @@ function InfluencerProfileInner() {
                 <div>
                   <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-1">Followers</p>
                   <p className="text-xl font-bold text-foreground">
-                    {inf.follower_count ? (inf.follower_count / 1000000).toFixed(1) + "M" : "—"}
+                    {inf.follower_count ? formatFollowers(inf.follower_count) : "—"}
                   </p>
                 </div>
                 <div>
@@ -116,7 +123,7 @@ function InfluencerProfileInner() {
                 </div>
                 <div>
                   <p className="text-[10px] uppercase tracking-widest font-bold text-muted-foreground mb-1">Rate/Post</p>
-                  <p className="text-xl font-bold text-foreground">{inf.rate_per_post ? `$${inf.rate_per_post}` : "—"}</p>
+                  <p className="text-xl font-bold text-foreground">{inf.rate_per_post ? `PKR ${Number(inf.rate_per_post).toLocaleString()}` : "—"}</p>
                 </div>
               </div>
 
@@ -168,7 +175,9 @@ function InfluencerProfileInner() {
           </div>
         )}
       </div>
+    </div>
     </main>
+    </div>
   );
 }
 

@@ -10,6 +10,8 @@ import { supabase } from "@/lib/supabase";
 import { generateBrandVector } from "@/lib/api";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { BrandSidebar } from "@/components/brand/BrandSidebar";
+import { BrandNavbar } from "@/components/brand/BrandNavbar";
 
 type Form = {
   company_name: string;
@@ -172,14 +174,18 @@ function BrandProfileInner() {
   };
 
   return (
-    <main className="min-h-screen mesh-bg px-4 py-10 md:px-10">
+    <div className="flex min-h-screen bg-background">
+    <BrandSidebar />
+    <main className="flex-1 flex flex-col">
+    <BrandNavbar />
+    <div className="flex-1 px-4 py-10 md:px-10">
       <div className="max-w-3xl mx-auto">
         <button
           type="button"
           onClick={() => navigate(-1)}
           className="flex items-center gap-2 text-sm text-muted-foreground mb-6 hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to Directory
+          <ArrowLeft className="w-4 h-4" /> Back
         </button>
         <header className="mb-6">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold mb-3">
@@ -231,7 +237,9 @@ function BrandProfileInner() {
           </div>
         )}
       </div>
+    </div>
     </main>
+    </div>
   );
 }
 

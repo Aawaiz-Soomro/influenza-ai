@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Check, ChevronLeft, ChevronRight, Loader2, Sparkles, Trophy } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -11,6 +11,8 @@ import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { formatFollowers } from "@/lib/mock-data";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { BrandSidebar } from "@/components/brand/BrandSidebar";
+import { BrandNavbar } from "@/components/brand/BrandNavbar";
 import { useMatchJob } from "@/hooks/useMatchJob";
 import { normalizeHandle, type MatchRow } from "@/lib/api";
 
@@ -130,8 +132,33 @@ function CampaignMatchInner() {
 
   const update = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
+  // ?campaign=<id>: run the AI for a campaign that already exists (from My Campaigns) instead of creating a new one
+  const [searchParams] = useSearchParams();
+  const existingId = searchParams.get("campaign");
   useEffect(() => {
-    if (brandId) {
+    if (!brandId || !existingId) return;
+    supabase
+      .from("campaigns")
+      .select("name, brand_instagram, max_budget, target_audience, preferred_tier, description")
+      .eq("id", existingId)
+      .eq("brand_id", brandId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) return;
+        setForm((f) => ({
+          ...f,
+          name: data.name ?? "",
+          brand_instagram: data.brand_instagram || f.brand_instagram,
+          max_budget: data.max_budget ? String(data.max_budget) : "",
+          target_audience: Array.isArray(data.target_audience) ? data.target_audience : [],
+          preferred_tier: data.preferred_tier && data.preferred_tier !== "any" ? data.preferred_tier : "",
+          description: data.description ?? "",
+        }));
+      });
+  }, [brandId, existingId]);
+
+  useEffect(() => {
+    if (brandId && !existingId) {
       supabase
         .from("profiles")
         .select("instagram_handle")
@@ -247,16 +274,19 @@ function CampaignMatchInner() {
 
     const maxBudget = form.max_budget.trim() ? Number(form.max_budget) : null;
 
-    const { data: created, error: insertErr } = await supabase.from("campaigns").insert({
+    const fields = {
       name: form.name,
       brand_id: brandId,
-      brand_instagram: form.brand_instagram,
+      brand_instagram: normalizeHandle(form.brand_instagram),
       max_budget: maxBudget,
       target_audience: form.target_audience,
       preferred_tier: form.preferred_tier,
       description: form.description,
       status: "active",
-    }).select("id").single();
+    };
+    const { data: created, error: insertErr } = existingId
+      ? await supabase.from("campaigns").update(fields).eq("id", existingId).eq("brand_id", brandId).select("id").single()
+      : await supabase.from("campaigns").insert(fields).select("id").single();
 
     if (insertErr) {
       toast({ title: "Could not save campaign", description: insertErr.message, variant: "destructive" });
@@ -293,7 +323,11 @@ function CampaignMatchInner() {
   }
 
   return (
-    <main className="min-h-screen mesh-bg px-4 py-10 md:px-10">
+    <div className="flex min-h-screen bg-background">
+    <BrandSidebar />
+    <main className="flex-1 flex flex-col">
+    <BrandNavbar />
+    <div className="flex-1 px-4 py-10 md:px-10">
       <div className="max-w-4xl mx-auto">
         <header className="mb-8 text-center">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold mb-3">
@@ -590,7 +624,9 @@ function CampaignMatchInner() {
           </section>
         )}
       </div>
+    </div>
     </main>
+    </div>
   );
 }
 

@@ -148,7 +148,7 @@ function BrandNewCampaignInner() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label>Max budget (USD)</Label>
+                    <Label>Max budget per creator (PKR)</Label>
                     <Input
                       type="number"
                       placeholder="5000"
@@ -265,7 +265,7 @@ function BrandNewCampaignInner() {
                   </div>
                   <div className="flex items-center gap-4 py-3 border-b border-border/50">
                     <span className="text-xs font-bold text-muted-foreground uppercase w-24">Max Budget</span>
-                    <span className="text-foreground font-semibold">{budget ? `$${Number(budget).toLocaleString()}` : "No limit"}</span>
+                    <span className="text-foreground font-semibold">{budget ? `PKR ${Number(budget).toLocaleString()}` : "No limit"}</span>
                   </div>
                   <div className="flex items-center gap-4 py-3 border-b border-border/50">
                     <span className="text-xs font-bold text-muted-foreground uppercase w-24">Audience</span>
