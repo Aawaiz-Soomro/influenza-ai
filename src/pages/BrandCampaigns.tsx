@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Calendar, FolderKanban, Loader2, Plus, Sparkles, Tags, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -90,7 +90,9 @@ function BrandCampaignsInner() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [creators, setCreators] = useState<Record<string, CreatorInfo>>({});
-  const [tab, setTab] = useState<"current" | "bookings">("current");
+  // ?tab=bookings opens the bookings tab (used by the dashboard's "Needs attention" links)
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<"current" | "bookings">(searchParams.get("tab") === "bookings" ? "bookings" : "current");
   const [openId, setOpenId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Campaign | null>(null);
   const [deleting, setDeleting] = useState(false);
