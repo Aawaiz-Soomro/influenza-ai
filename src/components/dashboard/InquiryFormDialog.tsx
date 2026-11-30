@@ -43,17 +43,38 @@ export const InquiryFormDialog = ({ open, onOpenChange, influencerId, influencer
         return;
       }
 
-      const { error } = await supabase.from("inquiries").insert({
-        influencer_id: influencerId,
-        brand_id: brandId,
-        campaign_description: `${campaignName}\n\n${message}${timeline ? `\n\nTimeline: ${timeline}` : ""}`,
-        budget_range: budget,
-        status: "pending",
-      });
+      // cheapest (basic) package of the creator, so the booking has a price if they accept
+      const { data: pkg } = await supabase
+        .from("influencer_packages")
+        .select("id")
+        .eq("influencer_id", influencerId)
+        .order("price", { ascending: true })
+        .limit(1);
+
+      const { data: sent, error } = await supabase
+        .from("inquiries")
+        .insert({
+          influencer_id: influencerId,
+          brand_id: brandId,
+          campaign_name: campaignName,
+          campaign_description: message,
+          budget_range: budget,
+          timeline: timeline || null,
+          package_id: (pkg?.[0] as { id: string } | undefined)?.id ?? null,
+          status: "pending", // the database turns this into "awaiting_creator" for profiles nobody has claimed yet
+        })
+        .select("status")
+        .single();
 
       if (error) throw error;
 
-      toast.success("Inquiry sent successfully");
+      if (sent?.status === "awaiting_creator") {
+        toast.success("Request saved", {
+          description: `${influencerName} is not on the platform yet. Your request reaches them as soon as they join and claim their profile.`,
+        });
+      } else {
+        toast.success("Inquiry sent successfully", { description: "Track it under My Campaigns → Booking Details." });
+      }
       reset();
       onOpenChange(false);
     } catch (err: any) {

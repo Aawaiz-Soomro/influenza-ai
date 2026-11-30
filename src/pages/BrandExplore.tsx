@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, Loader2, ArrowUpDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,38 +23,18 @@ function BrandExploreInner() {
   const [selectedInfluencerId, setSelectedInfluencerId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
-  const { data: allInfluencers, loading } = useInfluencers();
+  // Search, category, sort and paging run in the database (the table holds ~33.5k creators).
+  const { data: filtered, total, loading } = useInfluencers({
+    search: searchTerm,
+    category: selectedCategory,
+    sortBy,
+    direction: sortDirection,
+    limit: displayCount,
+    claimedFirst: false,
+  });
+  useEffect(() => { setDisplayCount(9); }, [searchTerm, selectedCategory, sortBy, sortDirection]);
 
-  const filtered = useMemo(() => {
-    let result = [...allInfluencers];
-
-    // Sort
-    if (sortBy === "engagement") {
-      result.sort((a, b) => b.engagement - a.engagement);
-    } else {
-      result.sort((a, b) => b.followers - a.followers);
-    }
-    if (sortDirection === "low") {
-      result.reverse();
-    }
-
-    // Filter by search term
-    if (searchTerm) {
-      const term = searchTerm.toLowerCase();
-      result = result.filter((inf) =>
-        inf.username.toLowerCase().includes(term) || inf.category.toLowerCase().includes(term)
-      );
-    }
-
-    // Filter by category
-    if (selectedCategory) {
-      result = result.filter((inf) => inf.category === selectedCategory);
-    }
-
-    return result;
-  }, [allInfluencers, searchTerm, selectedCategory, sortBy, sortDirection]);
-
-  const displayed = filtered.slice(0, displayCount);
+  const displayed = filtered;
 
   return (
     <div className="flex min-h-screen bg-background">
@@ -144,9 +124,9 @@ function BrandExploreInner() {
 
             {/* Grid */}
             <section>
-              <p className="text-sm text-muted-foreground mb-4">{filtered.length} results</p>
+              <p className="text-sm text-muted-foreground mb-4">{total.toLocaleString()} creators</p>
 
-              {loading ? (
+              {loading && displayed.length === 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
                     <Skeleton key={i} className="h-72 rounded-2xl" />
@@ -188,6 +168,16 @@ function BrandExploreInner() {
                               >
                                 {CATEGORIES.find((c) => c.key === inf.category)?.label}
                               </span>
+                              {inf.tier && (
+                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border border-border text-muted-foreground mt-1">
+                                  {inf.tier}
+                                </span>
+                              )}
+                              {!inf.claimed && (
+                                <span className="inline-block ml-1 px-2 py-1 rounded-full text-[10px] font-bold border bg-orange-500/15 text-orange-300 border-orange-500/30 mt-1">
+                                  Unclaimed
+                                </span>
+                              )}
                             </div>
                           </div>
                           
@@ -234,14 +224,15 @@ function BrandExploreInner() {
                   </div>
 
                   {/* Load More */}
-                  {displayCount < filtered.length && (
+                  {displayed.length < total && (
                     <div className="flex justify-center mt-8">
                       <Button
                         onClick={() => setDisplayCount((v) => v + 9)}
                         variant="outline"
+                        disabled={loading}
                         className="rounded-2xl border-primary text-primary hover:bg-primary/10"
                       >
-                        Load more creators
+                        {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Load more creators"}
                       </Button>
                     </div>
                   )}

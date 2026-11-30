@@ -10,6 +10,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
 import { InfluencerNavbar } from "@/components/influencer/InfluencerNavbar";
 import { WelcomeBanner } from "@/components/influencer/WelcomeBanner";
+import { ClaimProfileCard } from "@/components/influencer/ClaimProfileCard";
 
 type Booking = {
   id: string;
@@ -28,6 +29,9 @@ function InfluencerDashboardInner() {
   const [activeCount, setActiveCount] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [recent, setRecent] = useState<Booking[]>([]);
+  const [userId, setUserId] = useState<string | null>(null);
+  const [hasProfile, setHasProfile] = useState(false);
+  const [requestCount, setRequestCount] = useState(0);
 
   useEffect(() => {
     if (idsLoading) return;
@@ -42,24 +46,28 @@ function InfluencerDashboardInner() {
 
       const { data: influencerRow } = await supabase
         .from("influencers")
-        .select("id, name, follower_count, engagement_rate")
+        .select("id, name, follower_count, engagement_rate, instagram_handle")
         .eq("user_id", u.id)
         .maybeSingle();
 
+      setUserId(u.id);
+      setHasProfile(!!influencerRow?.instagram_handle?.trim());
       setFollowers(influencerRow?.follower_count ?? 0);
       setEngagement(Number(influencerRow?.engagement_rate ?? 0));
 
       const influencerId = influencerRow?.id ?? null;
       if (influencerId) {
-        const [active, completed, recentRes] = await Promise.all([
+        const [requests, active, completed, recentRes] = await Promise.all([
+          supabase.from("inquiries").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "pending"),
           // active = accepted, in progress or delivered (waiting for the brand's approval)
           supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).in("status", ["confirmed", "in_progress", "delivered", "active"]),
           supabase.from("bookings").select("id", { count: "exact", head: true }).eq("influencer_id", influencerId).eq("status", "completed"),
           supabase.from("bookings").select("id, status, created_at, campaign:campaigns(name)").eq("influencer_id", influencerId).order("created_at", { ascending: false }).limit(5),
         ]);
+        setRequestCount(requests.count ?? 0);
         setActiveCount(active.count ?? 0);
         setCompletedCount(completed.count ?? 0);
-        setRecent((recentRes.data ?? []).map((b: any) => ({
+        setRecent(((recentRes.data ?? []) as unknown as { id: string; status: string; created_at: string; campaign: { name: string | null } | null }[]).map((b) => ({
           id: b.id,
           campaign_name: b.campaign?.name ?? null,
           status: b.status,
@@ -94,6 +102,17 @@ function InfluencerDashboardInner() {
 
         <div className="flex-1 px-6 py-10">
           <div className="max-w-6xl space-y-6">
+            {requestCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate("/influencer/bookings")}
+                className="w-full text-left bg-amber-500/10 border border-amber-500/30 rounded-2xl px-5 py-4 text-sm text-amber-200 hover:bg-amber-500/15 transition-colors"
+              >
+                <span className="font-bold">{requestCount} brand request{requestCount === 1 ? "" : "s"} waiting for your answer.</span>{" "}
+                Open Bookings to accept or decline.
+              </button>
+            )}
+            {userId && <ClaimProfileCard userId={userId} hasClaimedProfile={hasProfile} />}
             {/* Stats Grid */}
             <section className="grid gap-4 grid-cols-2 lg:grid-cols-4">
               <StatCard icon={Users} label="Followers" value={loading ? null : followers.toLocaleString()} />

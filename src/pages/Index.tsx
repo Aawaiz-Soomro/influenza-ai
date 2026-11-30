@@ -17,7 +17,8 @@ type SortKey = "followers" | "engagement";
 const IndexInner = () => {
   useEffect(() => { document.title = "MatchEngine | Where brands meet their perfect voice"; }, []);
 
-  const { data, loading, error } = useInfluencers();
+  // One page of creators (signed-out visitors only see creators who joined the platform).
+  const { data, total, loading, error } = useInfluencers({ limit: 60 });
 
   const [activeCategory, setActiveCategory] = useState<CategoryKey | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -50,7 +51,7 @@ const IndexInner = () => {
         }}
       />
 
-      <StatsSection influencerCount={data.length} avgEngagement={avgEngagement} loading={loading} />
+      <StatsSection influencerCount={total} avgEngagement={avgEngagement} loading={loading} />
 
       <CategoriesSection
         activeCategory={activeCategory}

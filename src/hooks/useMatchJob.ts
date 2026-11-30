@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, cancelJob, getJob, normalizeHandle, startMatch, type MatchResult } from "@/lib/api";
+import { ApiError, cancelJob, getJob, normalizeHandle, startMatch, type MatchFilters, type MatchResult } from "@/lib/api";
 
 export type MatchJobStatus = "idle" | "starting" | "running" | "done" | "error" | "cancelled";
 
@@ -121,7 +121,7 @@ export function useMatchJob() {
   );
 
   const start = useCallback(
-    async (rawHandle: string) => {
+    async (rawHandle: string, filters: MatchFilters = {}) => {
       const h = normalizeHandle(rawHandle);
       if (!h) return;
 
@@ -134,7 +134,7 @@ export function useMatchJob() {
       setStage("Waking up the matching server...");
 
       try {
-        const { job_id } = await startMatch({ instagram_username: h });
+        const { job_id } = await startMatch({ instagram_username: h, ...filters });
         if (runRef.current !== run) return; // cancelled or unmounted meanwhile
         const saved: SavedJob = { jobId: job_id, handle: h, startedAt: Date.now() };
         jobIdRef.current = job_id;

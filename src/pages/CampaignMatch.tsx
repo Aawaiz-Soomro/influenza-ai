@@ -24,6 +24,8 @@ type FormState = {
   target_audience: string[];
   preferred_tier: string;
   description: string;
+  min_engagement: string;
+  registered_only: boolean;
 };
 
 type MatchResult = {
@@ -35,6 +37,9 @@ type MatchResult = {
   rate_per_post: number | null;
   match_score: number; // 0-100
   reason?: string;
+  reasons?: string[];
+  tier?: string | null;
+  claimed?: boolean | null;
 };
 
 const initial: FormState = {
@@ -44,6 +49,8 @@ const initial: FormState = {
   target_audience: [],
   preferred_tier: "",
   description: "",
+  min_engagement: "",
+  registered_only: false,
 };
 
 type InfluencerRow = {
@@ -53,6 +60,9 @@ type InfluencerRow = {
   avatar_url: string | null;
   engagement_rate: number | null;
   rate_per_post: number | null;
+  instagram_handle?: string | null;
+  is_claimed?: boolean | null;
+  follower_tier?: string | null;
 };
 
 // Campaign that the running AI job belongs to (survives a page reload while the job runs).
@@ -75,31 +85,36 @@ const toPercent = (score: number) => Math.round(Math.max(0, Math.min(1, Number(s
 const cleanName = (s: string) => String(s ?? "").trim().replace(/^@+/, "").toLowerCase();
 
 /**
- * Backend rows only carry an Instagram username. Link them to our Supabase
- * influencers by name so cards get avatar, engagement and rate. Creators that
- * are not in our database still show, just without those fields.
+ * "platform" rows from the backend carry their Supabase influencer row. For any row without it,
+ * look the creator up by Instagram handle (only those handles, never the whole 33k table).
  */
 async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
-  const { data } = await supabase
-    .from("influencers")
-    .select("id, name, niche, avatar_url, engagement_rate, rate_per_post");
-
-  const byName = new Map<string, InfluencerRow>();
-  ((data ?? []) as InfluencerRow[]).forEach((r) => {
-    if (r?.name) byName.set(cleanName(r.name), r);
-  });
+  const missing = rows.filter((r) => !r.influencer).map((r) => cleanName(r.username));
+  const byHandle = new Map<string, InfluencerRow>();
+  if (missing.length > 0) {
+    const { data } = await supabase
+      .from("influencers")
+      .select("id, name, niche, avatar_url, engagement_rate, rate_per_post, instagram_handle, is_claimed, follower_tier")
+      .in("instagram_handle", missing);
+    ((data ?? []) as InfluencerRow[]).forEach((r) => {
+      if (r?.instagram_handle) byHandle.set(cleanName(r.instagram_handle), r);
+    });
+  }
 
   return rows.map((row) => {
-    const inf = byName.get(cleanName(row.username));
+    const inf = (row.influencer as InfluencerRow | undefined) ?? byHandle.get(cleanName(row.username));
     return {
       id: inf ? String(inf.id) : `ext:${row.username}`,
       name: inf?.name ?? row.username,
       niche: inf?.niche ?? row.content_category,
       avatar_url: inf?.avatar_url ?? null,
       engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
-      rate_per_post: inf?.rate_per_post != null ? Number(inf.rate_per_post) : null,
+      rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
       match_score: toPercent(row.match_score),
       reason: row.reasons?.[0]?.text,
+      reasons: (row.reasons ?? []).map((r) => r.text).filter(Boolean),
+      tier: inf?.follower_tier ?? null,
+      claimed: inf ? !!inf.is_claimed : null,
     };
   });
 }
@@ -255,8 +270,13 @@ function CampaignMatchInner() {
       return;
     }
 
-    // Result arrives through the effects above.
-    await job.start(form.brand_instagram);
+    // Business-aware filters go to the backend; the result arrives through the effects above.
+    await job.start(form.brand_instagram, {
+      max_budget: maxBudget && maxBudget > 0 ? maxBudget : null,
+      tiers: form.preferred_tier ? [form.preferred_tier] : null,
+      min_engagement: form.min_engagement.trim() ? Number(form.min_engagement) : null,
+      registered_only: form.registered_only,
+    });
   };
 
   const scoreColor = (s: number) =>
@@ -324,8 +344,9 @@ function CampaignMatchInner() {
                   <p className="text-xs text-muted-foreground">The AI match scrapes this account. Changing it here does not change your Profile.</p>
                 </div>
                 <div className="space-y-2">
-                  <Label>Max budget (USD, optional)</Label>
-                  <Input type="number" min={0} value={form.max_budget} onChange={(e) => update("max_budget", e.target.value)} placeholder="5000" />
+                  <Label>Max budget per creator (PKR, optional)</Label>
+                  <Input type="number" min={0} value={form.max_budget} onChange={(e) => update("max_budget", e.target.value)} placeholder="20000" />
+                  <p className="text-xs text-muted-foreground">Only creators whose basic package fits this budget are matched.</p>
                 </div>
               </motion.div>
             )}
@@ -379,6 +400,38 @@ function CampaignMatchInner() {
                     })}
                   </div>
                 </div>
+                <p className="text-xs text-muted-foreground -mt-3">
+                  Nano under 10k followers · Micro 10k–100k · Macro 100k–1M · Mega 1M+
+                </p>
+                <div className="grid md:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Minimum engagement % (optional)</Label>
+                    <Input
+                      type="number"
+                      min={0}
+                      step="0.1"
+                      value={form.min_engagement}
+                      onChange={(e) => update("min_engagement", e.target.value)}
+                      placeholder="e.g. 3"
+                    />
+                    <p className="text-xs text-muted-foreground">(median likes + comments) ÷ followers. Platform median ≈ 3.1%.</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Who to match</Label>
+                    <button
+                      type="button"
+                      aria-pressed={form.registered_only}
+                      onClick={() => update("registered_only", !form.registered_only)}
+                      className={`w-full px-3 py-2 rounded-2xl text-sm font-semibold border text-left transition-colors ${
+                        form.registered_only
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "bg-muted/40 text-foreground border-border hover:border-primary/50"
+                      }`}
+                    >
+                      {form.registered_only ? "Only creators on the platform (bookable now)" : "All 33.5k creators (incl. not yet on the platform)"}
+                    </button>
+                  </div>
+                </div>
                 <div className="space-y-2">
                   <Label>Campaign description</Label>
                   <Textarea
@@ -397,9 +450,11 @@ function CampaignMatchInner() {
                 <div className="bg-muted/30 rounded-2xl p-5 space-y-3 border border-border/40">
                   <SummaryRow label="Campaign" value={form.name} />
                   <SummaryRow label="Brand IG" value={form.brand_instagram} />
-                  <SummaryRow label="Max budget" value={hasBudget ? `$${Number(form.max_budget).toLocaleString()}` : "No limit"} />
+                  <SummaryRow label="Max budget" value={hasBudget ? `PKR ${Number(form.max_budget).toLocaleString()}` : "No limit"} />
                   <SummaryRow label="Audience" value={form.target_audience.join(", ") || "—"} />
-                  <SummaryRow label="Tier" value={form.preferred_tier || "—"} />
+                  <SummaryRow label="Tier" value={form.preferred_tier || "Any"} />
+                  <SummaryRow label="Min engagement" value={form.min_engagement.trim() ? `${form.min_engagement}%` : "Any"} />
+                  <SummaryRow label="Creators" value={form.registered_only ? "Only on the platform" : "All (incl. not yet on the platform)"} />
                   <SummaryRow label="Description" value={form.description || "—"} />
                 </div>
               </motion.div>
@@ -450,10 +505,19 @@ function CampaignMatchInner() {
 
         {results && (
           <section className="mt-10">
-            <div className="flex items-center gap-2 mb-4">
+            <div className="flex items-center gap-2 mb-1">
               <Trophy className="w-5 h-5 text-primary" />
-              <h2 className="text-xl font-bold">Top 10 matches</h2>
+              <h2 className="text-xl font-bold">Top {results.length} matches</h2>
             </div>
+            {job.result?.business_filters && (
+              <p className="text-xs text-muted-foreground mb-4">
+                Ranked by the AI out of {job.result.business_filters.pool_after.toLocaleString()} creators that pass your filters
+                {job.result.business_filters.pool_after !== job.result.business_filters.pool_before
+                  ? ` (from ${job.result.business_filters.pool_before.toLocaleString()} in total)`
+                  : ""}
+                . Location is not used.
+              </p>
+            )}
             <div className="grid gap-4 md:grid-cols-2">
               {results.map((r, i) => {
                 const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
@@ -479,16 +543,27 @@ function CampaignMatchInner() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="font-bold truncate">{r.name}</h3>
-                      <p className="text-xs text-muted-foreground truncate">{r.niche}</p>
-                      {r.reason && (
-                        <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">{r.reason}</p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {r.niche}{r.tier ? ` · ${r.tier}` : ""}
+                      </p>
+                      {r.claimed === false && (
+                        <span className="inline-block mt-1 px-1.5 py-0.5 rounded-full text-[9px] font-bold border bg-orange-500/15 text-orange-300 border-orange-500/30">
+                          Not on the platform yet
+                        </span>
                       )}
+                      {(r.reasons?.length ? r.reasons.slice(0, 3) : r.reason ? [r.reason] : []).map((t, j) => (
+                        <p key={j} className="text-[11px] text-muted-foreground mt-1 line-clamp-2">• {t}</p>
+                      ))}
                       <p className="text-xs mt-1">
                         {r.engagement_rate != null && (
                           <>Engagement <span className="font-semibold text-foreground">{r.engagement_rate}%</span></>
                         )}
                         {r.rate_per_post != null && (
-                          <>{r.engagement_rate != null ? " · " : ""}Rate <span className="font-semibold text-foreground">${formatFollowers(r.rate_per_post)}</span></>
+                          <>
+                            {r.engagement_rate != null ? " · " : ""}Basic package{" "}
+                            <span className="font-semibold text-foreground">PKR {formatFollowers(r.rate_per_post)}</span>
+                            {r.claimed === false && <span className="text-muted-foreground"> (est.)</span>}
+                          </>
                         )}
                       </p>
                     </div>

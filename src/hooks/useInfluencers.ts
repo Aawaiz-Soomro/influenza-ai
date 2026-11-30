@@ -12,6 +12,9 @@ export interface Influencer {
   posts: number;
   engagement: number;
   image?: string;
+  tier?: string | null;
+  claimed?: boolean;
+  ratePerPost?: number | null;
 }
 
 function mapNicheToCategory(niche: string): CategoryKey {
@@ -27,51 +30,88 @@ function mapNicheToCategory(niche: string): CategoryKey {
   return "fashion";
 }
 
-const mapRow = (row: any, index: number): Influencer => ({
+type Row = {
+  id: string; name: string | null; niche: string | null; follower_count: number | null; following_count: number | null;
+  post_count: number | null; engagement_rate: number | null; avatar_url: string | null; follower_tier: string | null;
+  is_claimed: boolean | null; rate_per_post: number | null;
+};
+
+const mapRow = (row: Row, index: number): Influencer => ({
   id: String(row.id),
   rank: index + 1,
-  username: row.name,
-  category: mapNicheToCategory(row.niche),
+  username: row.name ?? "",
+  category: mapNicheToCategory(row.niche ?? ""),
   followers: row.follower_count ?? 0,
   following: row.following_count ?? 0,
   posts: row.post_count ?? 0,
   engagement: Number(row.engagement_rate ?? 0),
   image: row.avatar_url ?? undefined,
+  tier: row.follower_tier,
+  claimed: !!row.is_claimed,
+  ratePerPost: row.rate_per_post,
 });
 
-export const useInfluencers = () => {
+export interface InfluencerQuery {
+  search?: string;
+  category?: CategoryKey | null;
+  sortBy?: "followers" | "engagement";
+  direction?: "high" | "low";
+  limit?: number;                  // the table holds ~33.5k creators: always fetch one page, never all
+  claimedFirst?: boolean;          // creators on the platform (bookable) before unclaimed profiles
+}
+
+/**
+ * One page of creators, filtered, sorted and counted by the database.
+ * Signed-out visitors only see creators who joined the platform (row-level security); signed-in users see all.
+ * Profiles in the dataset's uncategorised "other" group are left out of browsing (the AI matcher still ranks them).
+ */
+export const useInfluencers = (q: InfluencerQuery = {}) => {
+  const { search = "", category = null, sortBy = "followers", direction = "high", limit = 60, claimedFirst = true } = q;
   const [data, setData] = useState<Influencer[]>([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-
-    (async () => {
+    const timer = setTimeout(async () => {
       setLoading(true);
       setError(null);
 
-      const { data: rows, error: fetchError } = await supabase
+      let query = supabase
         .from("influencers")
         .select(
-          "id, name, niche, follower_count, following_count, post_count, engagement_rate, avatar_url"
-        );
+          "id, name, niche, follower_count, following_count, post_count, engagement_rate, avatar_url, follower_tier, is_claimed, rate_per_post",
+          { count: "exact" },
+        )
+        .neq("niche", "other")
+        .or("follower_count.not.is.null,is_claimed.eq.true"); // skip dataset rows without follower data
+      if (category) query = query.ilike("niche", `%${category}%`);
+      const term = search.trim().replace(/[%,()]/g, " ").trim();
+      if (term) query = query.or(`name.ilike.%${term}%,instagram_handle.ilike.%${term}%,niche.ilike.%${term}%`);
+      if (claimedFirst) query = query.order("is_claimed", { ascending: false });
+      query = query
+        .order(sortBy === "engagement" ? "engagement_rate" : "follower_count", { ascending: direction === "low", nullsFirst: false })
+        .range(0, Math.max(1, limit) - 1);
 
+      const { data: rows, error: fetchError, count } = await query;
       if (cancelled) return;
-
       if (fetchError) {
         setError(fetchError.message);
         setData([]);
+        setTotal(0);
       } else {
-        setData((rows ?? []).map((r, i) => mapRow(r, i)));
+        setData(((rows ?? []) as Row[]).map((r, i) => mapRow(r, i)));
+        setTotal(count ?? 0);
       }
       setLoading(false);
-    })();
+    }, search ? 300 : 0); // wait for the user to stop typing
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, []);
+  }, [search, category, sortBy, direction, limit, claimedFirst]);
 
-  return { data, loading, error };
+  return { data, total, loading, error };
 };

@@ -30,12 +30,36 @@ export interface MatchReason {
   text: string;
 }
 
+/** The Supabase influencer row the backend attaches to each "platform" result. */
+export interface PlatformInfluencer {
+  id: string;
+  name: string | null;
+  niche: string | null;
+  avatar_url: string | null;
+  engagement_rate: number | null;
+  rate_per_post: number | null;
+  instagram_handle: string | null;
+  user_id: string | null;
+  is_claimed: boolean | null;
+  follower_tier: string | null;
+  follower_count: number | null;
+}
+
 export interface MatchRow {
   username: string; // Instagram handle, NOT a Supabase id
   content_category: string;
   followers: number;
-  match_score: number; // assumed 0..1, higher = better
+  match_score: number; // 0..1, the creator's percentile among all 33.5k (1 = best)
   reasons?: MatchReason[];
+  influencer?: PlatformInfluencer; // only on "platform" rows
+}
+
+/** Business-aware filters (location is not in the data, so it is not a filter). */
+export interface MatchFilters {
+  max_budget?: number | null;      // basic package price must fit (PKR)
+  tiers?: string[] | null;         // Nano <10k, Micro 10k-100k, Macro 100k-1M, Mega 1M+
+  min_engagement?: number | null;  // engagement % = (median likes + comments) / followers
+  registered_only?: boolean;       // only creators who signed up (bookable right away)
 }
 
 export interface RankedLists {
@@ -47,6 +71,8 @@ export interface MatchResult {
   brand: { username: string; posts_analysed: number };
   classifier: RankedLists & { brand_category: string; brand_category_confidence: number };
   classifier_reranker: RankedLists & { model: string; seeds_used: string[] };
+  platform_influencers_ranked?: number;
+  business_filters?: { pool_before: number; pool_after: number } & Record<string, unknown>;
 }
 
 export interface JobStatus {
@@ -141,7 +167,7 @@ async function ensureAwake(): Promise<void> {
 
 export const normalizeHandle = (h: string) => h.trim().replace(/^@+/, "");
 
-export interface StartMatchInput {
+export interface StartMatchInput extends MatchFilters {
   instagram_username: string;
   brand_id?: string | null;
   k?: number;
