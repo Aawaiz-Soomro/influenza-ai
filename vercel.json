@@ -3,6 +3,12 @@
   "buildCommand": "vite build",
   "outputDirectory": "dist",
   "installCommand": "npm install",
+  "ignoreCommand": "exit 1",
+  "git": {
+    "deploymentEnabled": {
+      "redesign/v2": true
+    }
+  },
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]
