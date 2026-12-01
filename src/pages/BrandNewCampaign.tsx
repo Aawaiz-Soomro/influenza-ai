@@ -70,7 +70,7 @@ function BrandNewCampaignInner() {
   const h2 = "text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground mb-4";
   const label = "block text-[13.5px] font-semibold mb-1.5";
   const hint = "font-medium text-muted-foreground";
-  const input = "w-full h-[46px] px-3.5 rounded-xl border-[1.5px] border-border bg-background text-[14.5px] outline-none focus:border-foreground transition-colors";
+  const field = "w-full px-3.5 rounded-xl border-[1.5px] border-border bg-background text-[14.5px] outline-none focus:border-foreground transition-colors";
   const chip = (on: boolean) =>
     `h-9 px-4 rounded-full border-[1.5px] text-[13.5px] font-semibold transition-colors ${
       on ? "bg-foreground border-foreground text-background" : "bg-white border-border text-muted-foreground hover:text-foreground"
@@ -99,16 +99,16 @@ function BrandNewCampaignInner() {
               <h2 className={h2}>The basics</h2>
               <label className="block mb-4">
                 <span className={label}>Campaign name</span>
-                <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Winter Repair launch" autoFocus required />
+                <input className={`${field} h-[46px]`} value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Winter Repair launch" autoFocus required />
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="block">
                   <span className={label}>Your Instagram <span className={hint}>· the AI reads it</span></span>
-                  <input className={input} value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@yourbrand" />
+                  <input className={`${field} h-[46px]`} value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@yourbrand" />
                 </label>
                 <label className="block">
                   <span className={label}>Budget per creator <span className={hint}>· PKR</span></span>
-                  <input className={input} type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No limit" />
+                  <input className={`${field} h-[46px]`} type="number" min={0} value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="No limit" />
                 </label>
               </div>
             </section>
@@ -134,7 +134,7 @@ function BrandNewCampaignInner() {
               <label className="block">
                 <span className={label}>What should creators make? <span className={hint}>· optional</span></span>
                 <textarea
-                  className={`${input} h-[110px] py-3 resize-none`}
+                  className={`${field} h-[110px] py-3 resize-none`}
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder="e.g. One reel showing the product in a night routine, plus 2 stories."
