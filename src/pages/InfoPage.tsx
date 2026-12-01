@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/home/Navbar";
 import { Footer } from "@/components/home/Footer";
@@ -77,26 +77,64 @@ const PAGES: Record<"privacy" | "terms" | "contact", { title: string; intro: str
   },
 };
 
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+
 export default function InfoPage({ page }: { page: keyof typeof PAGES }) {
   const p = PAGES[page];
-  useEffect(() => { document.title = `${p.title} | Influenza`; }, [p.title]);
+  useEffect(() => { document.title = `${p.title} | Influenza`; window.scrollTo(0, 0); }, [p.title]);
+  const [active, setActive] = useState(slug(p.sections[0].heading));
+
+  // highlight the section being read in the side index
+  useEffect(() => {
+    const els = p.sections.map((s) => document.getElementById(slug(s.heading))).filter((e): e is HTMLElement => !!e);
+    const io = new IntersectionObserver(
+      (entries) => { const v = entries.find((e) => e.isIntersecting); if (v) setActive(v.target.id); },
+      { rootMargin: "0px 0px -70% 0px" },
+    );
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [p]);
+
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col">
       <Navbar />
-      <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 py-12 space-y-8">
-        <header className="space-y-2">
-          <h1 className="text-3xl md:text-4xl font-bold font-serif">{p.title}</h1>
-          <p className="text-muted-foreground">{p.intro}</p>
-        </header>
-        {p.sections.map((s) => (
-          <section key={s.heading} className="space-y-2">
-            <h2 className="text-lg font-bold">{s.heading}</h2>
-            {s.body.map((t) => (
-              <p key={t} className="text-sm text-muted-foreground leading-relaxed">{t}</p>
+      <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 py-8 lg:py-14 grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[220px_minmax(0,680px)] lg:gap-16">
+        <nav className="hidden lg:block sticky top-7 self-start text-sm" aria-label="On this page">
+          <p className="text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground mb-3">On this page</p>
+          {p.sections.map((s) => (
+            <a key={s.heading} href={`#${slug(s.heading)}`}
+              className={`block py-1.5 transition-colors ${active === slug(s.heading) ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"}`}>
+              {s.heading}
+            </a>
+          ))}
+          <div className="mt-6 pt-[18px] border-t border-border">
+            {(Object.keys(PAGES) as (keyof typeof PAGES)[]).map((k) => (
+              <Link key={k} to={`/${k}`}
+                className={`block py-1.5 transition-colors ${k === page ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"}`}>
+                {PAGES[k].title}
+              </Link>
             ))}
-          </section>
-        ))}
-        <Link to="/" className="inline-block text-sm text-primary underline">Back to home</Link>
+          </div>
+        </nav>
+
+        <article>
+          <h1 className="font-serif font-medium text-[44px] lg:text-[64px] leading-none tracking-[-0.03em] mb-[18px]">{p.title}</h1>
+          <p className="text-[17px] lg:text-[19px] leading-relaxed text-muted-foreground mb-11">{p.intro}</p>
+          {p.sections.map((s, i) => (
+            <section key={s.heading} id={slug(s.heading)} className="scroll-mt-6 grid grid-cols-[32px_minmax(0,1fr)] lg:grid-cols-[44px_minmax(0,1fr)] py-[26px] border-t border-border">
+              <span className="font-serif text-lg text-primary">{String(i + 1).padStart(2, "0")}</span>
+              <div>
+                <h2 className="font-serif font-medium text-[26px] tracking-[-0.02em] mb-2.5">{s.heading}</h2>
+                {s.body.map((t) => <p key={t} className="text-base leading-[1.7] mb-2.5">{t}</p>)}
+              </div>
+            </section>
+          ))}
+          <div className="lg:hidden flex flex-wrap gap-x-5 gap-y-2 pt-6 border-t border-border text-sm">
+            {(Object.keys(PAGES) as (keyof typeof PAGES)[]).filter((k) => k !== page).map((k) => (
+              <Link key={k} to={`/${k}`} className="font-semibold underline underline-offset-4">{PAGES[k].title}</Link>
+            ))}
+          </div>
+        </article>
       </main>
       <Footer />
     </div>
