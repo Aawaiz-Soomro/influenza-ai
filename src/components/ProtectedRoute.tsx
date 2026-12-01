@@ -1,4 +1,4 @@
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useRole, type Role } from "@/hooks/useRole";
@@ -12,6 +12,7 @@ const home = (role: Role | null) => (role === "influencer" ? "/influencer/dashbo
 export const ProtectedRoute = ({ children, role }: { children: JSX.Element; role?: Role }) => {
   const { session, loading } = useAuth();
   const { role: userRole, loading: roleLoading } = useRole();
+  const location = useLocation();
 
   if (loading || (session && role && roleLoading)) {
     return (
@@ -21,7 +22,8 @@ export const ProtectedRoute = ({ children, role }: { children: JSX.Element; role
     );
   }
 
-  if (!session) return <Navigate to="/auth" replace />;
+  // remember where they were going, so logging in brings them back there
+  if (!session) return <Navigate to={`/auth?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (role && userRole !== role) return <Navigate to={home(userRole)} replace />;
   return children;
 };

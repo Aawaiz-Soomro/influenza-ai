@@ -86,6 +86,10 @@ export const bookingStatusLabel = (status: string | null | undefined) =>
     completed: "Completed",
   })[(status ?? "") as CollabStatus] ?? (status || "unknown");
 
+/** Status text for one collaboration: a request cancelled before it was accepted reads "Withdrawn". */
+export const collabStatusLabel = (c: Pick<Collab, "status" | "booking_id">) =>
+  c.status === "cancelled" && !c.booking_id ? "Withdrawn" : bookingStatusLabel(c.status);
+
 export const formatPKR = (n: number | null | undefined) => (n == null ? "—" : `PKR ${Number(n).toLocaleString()}`);
 export const formatDate = (d: string | null | undefined) =>
   d ? new Date(d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "—";

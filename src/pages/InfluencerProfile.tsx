@@ -28,7 +28,7 @@ type Row = {
   follower_tier: string | null;
 };
 type Pkg = { id: string; name: string | null; tier: string | null; description: string | null; price: number | null; delivery_days: number | null };
-type Review = { id: string; rating: number; comment: string | null; brand_name: string | null; booking_title: string | null; created_at: string };
+type Review = { id: string; rating: number; comment: string | null; influencer_reply: string | null; brand_name: string | null; booking_title: string | null; created_at: string };
 
 type Form = { name: string; niche: string; bio: string; instagram_handle: string; twitter_handle: string; follower_count: string; engagement_rate: string; avatar_url: string | null };
 
@@ -189,6 +189,11 @@ function InfluencerProfileInner({ startEditing = false }: { startEditing?: boole
                         </span>
                         {r.comment && <p className="font-serif text-[21px] leading-[1.35] tracking-[-0.01em] mt-1 mb-2">“{r.comment}”</p>}
                         <small className="text-[13px] text-muted-foreground">{[r.brand_name, r.booking_title].filter(Boolean).join(" · ")}</small>
+                        {r.influencer_reply && (
+                          <p className="text-[13.5px] mt-2.5 pl-3 border-l-2 border-border text-muted-foreground">
+                            <b className="font-semibold text-foreground">Your reply:</b> {r.influencer_reply}
+                          </p>
+                        )}
                       </div>
                     ))}
                   </div>

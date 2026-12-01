@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUserIds } from "@/hooks/useUserIds";
-import { ACTIVE_STATUSES, bookingStatusLabel, type Collab, fetchCollabs, formatDate, formatPKR, STAGES } from "@/lib/bookings";
+import { ACTIVE_STATUSES, collabStatusLabel, type Collab, fetchCollabs, formatDate, formatPKR, STAGES } from "@/lib/bookings";
 import { CollabPanel, stageOf } from "@/components/bookings/CollabPanel";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
@@ -133,7 +133,7 @@ function InfluencerBookingsInner() {
                           }`} />
                         ))}
                       </span>
-                      <small className="block text-xs text-muted-foreground mt-1.5">{c.status === "pending" ? "New request" : bookingStatusLabel(c.status)}</small>
+                      <small className="block text-xs text-muted-foreground mt-1.5">{c.status === "pending" ? "New request" : collabStatusLabel(c)}</small>
                     </span>
                     <span className="col-span-2 md:col-span-1 flex md:justify-end">
                       {next ? (

@@ -25,7 +25,11 @@ const Auth = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const { session, loading: authLoading } = useAuth();
   const signup = searchParams.get("mode") === "signup";
-  const setSignup = (on: boolean) => setSearchParams(on ? { mode: "signup" } : { mode: "login" }, { replace: true });
+  // ?next=/brand/explore?category=beauty (set by protected pages): where to go after logging in. Same-site paths only.
+  const nextRaw = searchParams.get("next");
+  const next = nextRaw && nextRaw.startsWith("/") && !nextRaw.startsWith("//") && !nextRaw.startsWith("/auth") ? nextRaw : null;
+  const setSignup = (on: boolean) =>
+    setSearchParams({ mode: on ? "signup" : "login", ...(next ? { next } : {}) }, { replace: true });
 
   useEffect(() => {
     document.title = signup ? "Sign up | Influenza" : "Log in | Influenza";
@@ -47,7 +51,8 @@ const Auth = () => {
       .eq("user_id", uid)
       .maybeSingle();
     const r = (data?.role as Role) ?? "brand";
-    navigate(r === "influencer" ? "/influencer/dashboard" : "/brand/dashboard", { replace: true });
+    // a page of the wrong kind (e.g. a brand page for a creator) is redirected again by ProtectedRoute
+    navigate(next ?? (r === "influencer" ? "/influencer/dashboard" : "/brand/dashboard"), { replace: true });
   };
 
   // already signed in → skip auth page

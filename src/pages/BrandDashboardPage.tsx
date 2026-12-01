@@ -119,7 +119,7 @@ function BrandDashboardInner() {
   const completed = collabs.filter((c) => c.status === "completed").length;
   const todo = useMemo(() => attentionItems(collabs), [collabs]);
   const featured = campaigns.find((c) => (c.match_results ?? []).length > 0) ?? null;
-  const firstName = company?.split(" ")[0];
+  const firstName = company?.trim();
 
   if (idsLoading) {
     return (

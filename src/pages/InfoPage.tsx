@@ -84,15 +84,24 @@ export default function InfoPage({ page }: { page: keyof typeof PAGES }) {
   useEffect(() => { document.title = `${p.title} | Influenza`; window.scrollTo(0, 0); }, [p.title]);
   const [active, setActive] = useState(slug(p.sections[0].heading));
 
-  // highlight the section being read in the side index
+  // highlight the section being read in the side index: the last heading that has passed the top third of the
+  // screen, and always the last section at the bottom of the page (short pages can't scroll it any higher)
   useEffect(() => {
-    const els = p.sections.map((s) => document.getElementById(slug(s.heading))).filter((e): e is HTMLElement => !!e);
-    const io = new IntersectionObserver(
-      (entries) => { const v = entries.find((e) => e.isIntersecting); if (v) setActive(v.target.id); },
-      { rootMargin: "0px 0px -70% 0px" },
-    );
-    els.forEach((e) => io.observe(e));
-    return () => io.disconnect();
+    const ids = p.sections.map((s) => slug(s.heading));
+    const onScroll = () => {
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      if (atBottom) return setActive(ids[ids.length - 1]);
+      let current = ids[0];
+      for (const id of ids) {
+        const el = document.getElementById(id);
+        if (el && el.getBoundingClientRect().top <= window.innerHeight * 0.3) current = id;
+      }
+      setActive(current);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); };
   }, [p]);
 
   return (

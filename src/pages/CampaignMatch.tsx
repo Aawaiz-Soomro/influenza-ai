@@ -330,7 +330,14 @@ function CampaignMatchInner() {
   useEffect(() => {
     if (job.status === "error") {
       takeCampaign();
-      void runRpcFallback(job.error ?? "The matching server is unavailable, so these are database matches.");
+      // "no posts could be scraped" = the server was up but couldn't read this Instagram account
+      const unreadable = /scrap|no posts/i.test(job.error ?? "");
+      const h = normalizeHandle(form.brand_instagram);
+      void runRpcFallback(
+        unreadable
+          ? `We couldn't read @${h}'s Instagram posts. Check that it's a public account with posts, or try another handle.`
+          : job.error ?? "The matching server is unavailable, so these are database matches.",
+      );
     } else if (job.status === "cancelled") {
       takeCampaign();
       setSubmitting(false);
@@ -535,7 +542,9 @@ function CampaignMatchInner() {
               <h3 className="font-serif font-medium text-[26px] text-foreground tracking-[-0.02em]">No matches yet</h3>
               <p className="mt-2 max-w-md">{notice}</p>
               <p className="text-xs mt-2 max-w-md">
-                The AI server sleeps when nobody uses it and can take a minute or two to wake up. Your campaign is saved, so you can try again now or later.
+                {/couldn't read/.test(notice)
+                  ? "Your campaign is saved. Change the Instagram handle on the left, then try again."
+                  : "The AI server sleeps when nobody uses it and can take a minute or two to wake up. Your campaign is saved, so you can try again now or later."}
               </p>
               <button type="button" onClick={() => void handleSubmit()}
                 className="mt-5 h-11 px-6 rounded-full bg-foreground text-background font-semibold text-sm hover:bg-primary transition-colors">

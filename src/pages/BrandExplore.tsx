@@ -165,7 +165,7 @@ function BrandExploreInner() {
         {/* List */}
         <section className="min-w-0">
           <div className="flex justify-between items-center mb-3.5 text-sm text-muted-foreground">
-            <span><b className="text-foreground">{loading && !data.length ? "…" : total.toLocaleString()}</b> creators</span>
+            <span><b className="text-foreground">{loading && !data.length ? "…" : total.toLocaleString()}</b> {total === 1 ? "creator" : "creators"}</span>
             <button className="md:hidden font-semibold text-foreground" onClick={() => sortOn(sortBy === "followers" ? "engagement" : "followers")}>
               Sort: {sortBy === "followers" ? "Followers" : "Engagement"}{arrow(sortBy)}
             </button>

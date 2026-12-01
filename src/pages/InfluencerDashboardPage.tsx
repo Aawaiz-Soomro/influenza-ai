@@ -4,7 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
 import { formatFollowers } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
-import { bookingStatusLabel, type Collab, fetchCollabs, formatDate, formatPKR } from "@/lib/bookings";
+import { collabStatusLabel, type Collab, fetchCollabs, formatDate, formatPKR } from "@/lib/bookings";
 import { CollabActions } from "@/components/bookings/CollabActions";
 import { CollabPanel } from "@/components/bookings/CollabPanel";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -49,7 +49,7 @@ function Pill({ c }: { c: Collab }) {
     c.status === "completed" ? "bg-[#2F6B4F]/10 text-[#2F6B4F]"
     : c.status === "declined" || c.status === "cancelled" ? "bg-muted text-muted-foreground"
     : "bg-primary/10 text-primary";
-  const text = c.status === "pending" ? "New request" : bookingStatusLabel(c.status);
+  const text = c.status === "pending" ? "New request" : collabStatusLabel(c);
   return <span className={`inline-flex items-center h-[26px] px-2.5 rounded-full text-xs font-semibold whitespace-nowrap ${tone}`}>{text}</span>;
 }
 

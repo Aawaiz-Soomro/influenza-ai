@@ -16,7 +16,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { formatFollowers } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
-import { bookingStatusLabel, type Collab, createBooking, fetchCollabs, formatDate, formatPKR, isOpenBooking, STAGES } from "@/lib/bookings";
+import { collabStatusLabel, type Collab, createBooking, fetchCollabs, formatDate, formatPKR, isOpenBooking, STAGES } from "@/lib/bookings";
 import { CollabPanel, stageOf } from "@/components/bookings/CollabPanel";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
@@ -61,7 +61,7 @@ function StatusPill({ c, onClick }: { c: Collab; onClick?: () => void }) {
     c.status === "completed" ? "bg-[#2F6B4F]/10 text-[#2F6B4F]"
     : c.status === "declined" || c.status === "cancelled" ? "bg-muted text-muted-foreground"
     : "bg-primary/10 text-primary";
-  const text = c.status === "awaiting_creator" ? "Waiting to join" : c.status === "pending" ? "Requested" : bookingStatusLabel(c.status);
+  const text = c.status === "awaiting_creator" ? "Waiting to join" : c.status === "pending" ? "Requested" : collabStatusLabel(c);
   const cls = `inline-flex items-center h-[26px] px-2.5 rounded-full text-xs font-semibold whitespace-nowrap ${tone}`;
   return onClick ? <button type="button" onClick={onClick} className={`${cls} hover:opacity-80`}>{text}</button> : <span className={cls}>{text}</span>;
 }
@@ -359,7 +359,7 @@ function BrandCampaignsInner() {
                         ))}
                       </span>
                       <small className="block text-xs text-muted-foreground mt-1.5">
-                        {b.status === "awaiting_creator" ? "Waiting for them to join Influenza" : bookingStatusLabel(b.status)}
+                        {b.status === "awaiting_creator" ? "Waiting for them to join Influenza" : collabStatusLabel(b)}
                         {b.due_date && ["confirmed", "in_progress"].includes(b.status) ? ` · due ${formatDate(b.due_date)}` : ""}
                       </small>
                     </span>

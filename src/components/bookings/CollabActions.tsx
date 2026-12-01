@@ -18,12 +18,24 @@ const ACTION_TEXT: Record<Action, { title: string; desc: string; button: string;
   accept: { title: "Accept this request?", desc: "A booking is created with the selected package.", button: "Accept", note: "Message to the brand (optional)" },
   decline: { title: "Decline this request?", desc: "The brand will see that you declined.", button: "Decline", note: "Reason (optional)" },
   start: { title: "Start working?", desc: "The brand sees the booking as in progress. The due date is set from the package's delivery time.", button: "Start work", note: "Note (optional)" },
-  deliver: { title: "Submit your deliverable", desc: "Add a link to the post or files, or describe what you delivered.", button: "Submit", note: "Notes", link: true, required: "link-or-note" },
+  deliver: { title: "Submit your deliverable", desc: "Add a link to the post or files, or describe what you delivered.", button: "Submit delivery", note: "Notes", link: true, required: "link-or-note" },
   approve: { title: "Approve the delivery?", desc: "The booking is marked completed and you can review the creator.", button: "Approve", note: "Note (optional)" },
   revision: { title: "Ask for a revision", desc: "The booking goes back to in progress. Explain what should change.", button: "Request revision", note: "What should change?", required: "note" },
   cancel: { title: "Cancel?", desc: "This cannot be undone.", button: "Cancel booking", note: "Reason (optional)" },
   review: { title: "Review the creator", desc: "Your rating appears on the creator's profile.", button: "Submit review", note: "Comment (optional)" },
   reply: { title: "Reply to this review", desc: "Your reply is shown under the review.", button: "Post reply", note: "Your reply", required: "note" },
+};
+
+/** What the confirmation says once an action went through. */
+const DONE_TEXT: Record<Exclude<Action, "cancel">, string> = {
+  accept: "Request accepted",
+  decline: "Request declined",
+  start: "Work started",
+  deliver: "Delivery submitted",
+  approve: "Delivery approved",
+  revision: "Changes requested",
+  review: "Review posted",
+  reply: "Reply posted",
 };
 
 /** Which actions each side can take on a collaboration right now. */
@@ -85,7 +97,7 @@ export function CollabActions({ c, role, onChanged, className = "" }: { c: Colla
     else if (action === "reply") err = await replyToReview(c.review!.id, note);
     setBusy(false);
     if (err) return toast.error("Could not update", { description: err });
-    toast.success(action === "cancel" ? (isRequest ? "Request withdrawn" : "Booking cancelled") : `${spec.button}: done`);
+    toast.success(action === "cancel" ? (isRequest ? "Request withdrawn" : "Booking cancelled") : DONE_TEXT[action]);
     setAction(null);
     onChanged();
   };

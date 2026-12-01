@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ExternalLink, Star, X } from "lucide-react";
-import { bookingStatusLabel, type Collab, formatDate, formatPKR, STAGES } from "@/lib/bookings";
+import { collabStatusLabel, type Collab, formatDate, formatPKR, STAGES } from "@/lib/bookings";
 import { CollabActions, type Role } from "./CollabActions";
 
 /** Where a collaboration is on the Requested → Completed path (-1 when declined or cancelled). */
@@ -81,8 +81,8 @@ export function CollabPanel({ c, role, onClose, onChanged }: { c: Collab; role: 
 
             {closed ? (
               <p className="mt-6 rounded-2xl bg-white px-4 py-3 text-sm">
-                <b className="font-semibold">{bookingStatusLabel(c.status)}.</b>{" "}
-                {c.response_note ? `“${c.response_note}”` : "This collaboration is closed."}
+                <b className="font-semibold">{collabStatusLabel(c)}.</b>{" "}
+                {c.response_note ? `“${c.response_note}”` : c.booking_id ? "This collaboration is closed." : "The creator won't receive it."}
               </p>
             ) : (
               <ol className="my-6">
@@ -103,7 +103,7 @@ export function CollabPanel({ c, role, onClose, onChanged }: { c: Collab; role: 
               </ol>
             )}
 
-            {c.due_date && !closed && c.status !== "completed" && (
+            {c.due_date && (c.status === "confirmed" || c.status === "in_progress") && (
               <p className="text-sm mb-4">Due <b className="font-semibold">{formatDate(c.due_date)}</b></p>
             )}
 
