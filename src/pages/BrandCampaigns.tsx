@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers } from "@/lib/mock-data";
+import { formatFollowers } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { bookingStatusLabel, type Collab, createBooking, fetchCollabs, formatDate, formatPKR, isOpenBooking, STAGES } from "@/lib/bookings";
 import { CollabPanel, stageOf } from "@/components/bookings/CollabPanel";

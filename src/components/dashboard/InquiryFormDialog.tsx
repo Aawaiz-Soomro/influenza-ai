@@ -1,11 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
 interface Props {
@@ -73,7 +70,7 @@ export const InquiryFormDialog = ({ open, onOpenChange, influencerId, influencer
           description: `${influencerName} is not on the platform yet. Your request reaches them as soon as they join and claim their profile.`,
         });
       } else {
-        toast.success("Inquiry sent successfully", { description: "Track it under My Campaigns → Booking Details." });
+        toast.success(`Request sent to ${influencerName}`, { description: "Follow it under Campaigns → Bookings." });
       }
       reset();
       onOpenChange(false);
@@ -84,36 +81,41 @@ export const InquiryFormDialog = ({ open, onOpenChange, influencerId, influencer
     }
   };
 
+  const field = "w-full px-3.5 rounded-xl border-[1.5px] border-border bg-white text-[14.5px] outline-none focus:border-foreground transition-colors";
+  const label = "block text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground mb-1.5";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="tile border-border/50 backdrop-blur-xl">
-        <DialogHeader>
-          <DialogTitle>Send inquiry to {influencerName}</DialogTitle>
+      <DialogContent className="bg-background border-0 rounded-[24px] sm:rounded-[24px] p-7 max-w-[480px]">
+        <DialogHeader className="text-left">
+          <DialogTitle className="font-serif font-medium text-[26px] leading-tight tracking-[-0.02em]">Send a request to {influencerName}</DialogTitle>
+          <DialogDescription>They'll see your message and can accept or decline. Their Basic package is used unless you agree on another.</DialogDescription>
         </DialogHeader>
-        <form onSubmit={onSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="campaign">Campaign name</Label>
-            <Input id="campaign" required value={campaignName} onChange={(e) => setCampaignName(e.target.value)} />
+        <form onSubmit={onSubmit} className="space-y-3.5 mt-1">
+          <label className="block">
+            <span className={label}>Campaign</span>
+            <input className={`${field} h-11`} required value={campaignName} onChange={(e) => setCampaignName(e.target.value)} placeholder="e.g. Winter Repair launch" />
+          </label>
+          <label className="block">
+            <span className={label}>Message</span>
+            <textarea className={`${field} h-[100px] py-3 resize-none`} required value={message} onChange={(e) => setMessage(e.target.value)}
+              placeholder="What you'd like them to make, and anything they should know." />
+          </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="block">
+              <span className={label}>Budget</span>
+              <input className={`${field} h-11`} placeholder="e.g. PKR 15,000" value={budget} onChange={(e) => setBudget(e.target.value)} />
+            </label>
+            <label className="block">
+              <span className={label}>Timeline</span>
+              <input className={`${field} h-11`} placeholder="e.g. 2 weeks" value={timeline} onChange={(e) => setTimeline(e.target.value)} />
+            </label>
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="message">Message</Label>
-            <Textarea id="message" required rows={4} value={message} onChange={(e) => setMessage(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="budget">Budget</Label>
-              <Input id="budget" placeholder="e.g. PKR 50k–100k" value={budget} onChange={(e) => setBudget(e.target.value)} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="timeline">Timeline</Label>
-              <Input id="timeline" placeholder="e.g. 2 weeks" value={timeline} onChange={(e) => setTimeline(e.target.value)} />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={submitting} className="rounded-2xl">
-              {submitting ? "Sending…" : "Send inquiry"}
-            </Button>
+          <div className="flex justify-end gap-2 pt-3">
+            <button type="button" onClick={() => onOpenChange(false)} className="h-11 px-5 rounded-full text-sm font-semibold text-muted-foreground hover:text-foreground">Cancel</button>
+            <button type="submit" disabled={submitting} className="h-11 px-6 rounded-full bg-foreground text-background text-sm font-semibold inline-flex items-center hover:opacity-90 disabled:opacity-60">
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : "Send request"}
+            </button>
           </div>
         </form>
       </DialogContent>

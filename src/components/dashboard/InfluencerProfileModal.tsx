@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Instagram, Youtube, Twitter, Music2, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers } from "@/lib/mock-data";
+import { formatFollowers } from "@/lib/format";
 import { InquiryFormDialog } from "./InquiryFormDialog";
 import { useRole } from "@/hooks/useRole";
 

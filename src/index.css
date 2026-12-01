@@ -72,22 +72,3 @@
   }
 }
 
-@layer components {
-  .tile {
-    @apply bg-card rounded-[28px] shadow-[var(--shadow-tile)] border border-border/40;
-  }
-  .glow-hover {
-    @apply transition-all duration-300 hover:shadow-[var(--shadow-glow)];
-  }
-  .mesh-bg {
-    background-color: hsl(var(--card));
-    background-image: var(--gradient-mesh);
-    background-size: 200% 200%;
-    animation: mesh-drift 18s ease-in-out infinite alternate;
-  }
-}
-
-@keyframes mesh-drift {
-  0%   { background-position: 0% 0%; }
-  100% { background-position: 100% 100%; }
-}

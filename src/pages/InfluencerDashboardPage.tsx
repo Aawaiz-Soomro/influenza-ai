@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
+import { formatFollowers } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { bookingStatusLabel, type Collab, fetchCollabs, formatDate, formatPKR } from "@/lib/bookings";
 import { CollabActions } from "@/components/bookings/CollabActions";
@@ -20,9 +21,6 @@ type Me = {
 };
 type Pkg = { id: string; name: string | null; tier: string | null; description: string | null; price: number | null; delivery_days: number | null };
 
-/** 3409 -> "3.4K", 47986 -> "48K", 1.2M */
-const followersText = (n: number) =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n);
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -106,7 +104,7 @@ function InfluencerDashboardInner() {
               <Skeleton className="h-5 w-80 max-w-full rounded-md" />
             ) : (
               <>
-                <b className="text-foreground font-semibold">{followersText(me.follower_count ?? 0)}</b> followers ·{" "}
+                <b className="text-foreground font-semibold">{formatFollowers(me.follower_count ?? 0)}</b> followers ·{" "}
                 <b className="text-foreground font-semibold">{Number(me.engagement_rate ?? 0)}%</b> engagement
                 {rating && <> · <b className="text-foreground font-semibold">★ {rating}</b> from {me.rating_count} review{me.rating_count === 1 ? "" : "s"}</>}
                 {earned > 0 && <> · <b className="text-foreground font-semibold">{formatPKR(earned)}</b> earned</>}

@@ -1,6 +1,5 @@
 import { Component, ReactNode } from "react";
-import { AlertTriangle, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { RotateCcw } from "lucide-react";
 
 interface Props { children: ReactNode }
 interface State { hasError: boolean; error?: Error }
@@ -21,18 +20,17 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <main className="min-h-screen mesh-bg flex items-center justify-center px-4">
-          <div className="tile p-10 max-w-md w-full flex flex-col items-center text-center">
-            <div className="w-16 h-16 rounded-full bg-destructive/15 text-destructive flex items-center justify-center mb-4">
-              <AlertTriangle className="w-7 h-7" />
-            </div>
-            <h2 className="text-lg font-bold">Something went wrong</h2>
-            <p className="text-sm text-muted-foreground mt-1 max-w-sm break-words">
-              {this.state.error?.message ?? "An unexpected error occurred."}
-            </p>
-            <Button onClick={this.reset} className="rounded-2xl mt-5">
-              <RotateCcw className="w-4 h-4" /> Retry
-            </Button>
+        <main className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center text-center px-4">
+          <p className="text-xs font-bold tracking-[0.06em] uppercase text-primary">Something went wrong</p>
+          <h2 className="font-serif font-medium text-[40px] leading-[1.05] tracking-[-0.03em] mt-3 mb-3">This page hit a snag.</h2>
+          <p className="text-muted-foreground max-w-[420px] break-words">{this.state.error?.message ?? "An unexpected error occurred."}</p>
+          <div className="flex gap-2.5 mt-6">
+            <button onClick={this.reset} className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-foreground text-background text-sm font-semibold hover:opacity-90">
+              <RotateCcw className="w-4 h-4" /> Try again
+            </button>
+            <a href="/" className="inline-flex items-center h-11 px-6 rounded-full border-[1.5px] border-foreground text-sm font-semibold hover:bg-foreground hover:text-background transition-colors">
+              Go to home
+            </a>
           </div>
         </main>
       );

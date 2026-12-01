@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { Loader2, Search } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CATEGORIES, type CategoryKey } from "@/lib/categories";
-import { formatFollowers } from "@/lib/mock-data";
+import { formatFollowers } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import { useInfluencers } from "@/hooks/useInfluencers";
 import { InfluencerProfileModal } from "@/components/dashboard/InfluencerProfileModal";

@@ -5,6 +5,7 @@ import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
+import { formatFollowers } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { CATEGORIES } from "@/lib/categories";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -32,9 +33,6 @@ type Form = { name: string; niche: string; bio: string; instagram_handle: string
 
 const handleOf = (s: string) => s.trim().replace(/^https?:\/\/(www\.)?(instagram|x|twitter)\.com\//i, "").replace(/^@+/, "").replace(/[/?#].*$/, "");
 
-/** 3409 -> "3.4K", 47986 -> "48K" */
-const compact = (n: number) =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}K` : n >= 1000 ? `${(n / 1000).toFixed(1)}K` : String(n);
 
 const categoryLabel = (niche: string | null) => CATEGORIES.find((c) => c.key === (niche ?? "").toLowerCase())?.label ?? (niche || null);
 
@@ -138,7 +136,7 @@ function InfluencerProfileInner({ startEditing = false }: { startEditing?: boole
               {/* Numbers */}
               <section className="grid grid-cols-2 md:grid-cols-4 bg-white rounded-[22px] mb-8 overflow-hidden">
                 {([
-                  [me.follower_count != null ? compact(me.follower_count) : "—", "followers"],
+                  [me.follower_count != null ? formatFollowers(me.follower_count) : "—", "followers"],
                   [me.engagement_rate != null ? `${Number(me.engagement_rate)}%` : "—", "engagement"],
                   [me.post_count != null ? me.post_count.toLocaleString() : "—", "posts"],
                   [rating ? `★ ${rating}` : "—", rating ? `${me.rating_count} review${me.rating_count === 1 ? "" : "s"}` : "no reviews yet"],

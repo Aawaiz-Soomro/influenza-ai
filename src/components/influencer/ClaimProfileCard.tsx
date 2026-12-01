@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { BadgeCheck, Copy, Loader2, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Copy, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
 
 /**
@@ -52,60 +50,55 @@ export function ClaimProfileCard({ userId, hasClaimedProfile }: { userId: string
   if (loading) return null;
   const handleOf = claim?.influencer?.instagram_handle ? `@${claim.influencer.instagram_handle}` : "your profile";
 
+  const pill = "inline-flex items-center gap-1.5 h-10 px-5 rounded-full text-sm font-semibold transition-colors disabled:opacity-50";
+
   if (claim?.status === "pending") {
     return (
-      <section className="bg-card rounded-3xl border border-orange-500/30 p-6 space-y-3">
-        <div className="flex items-center gap-2">
-          <ShieldCheck className="w-5 h-5 text-orange-300" />
-          <h2 className="font-bold text-lg text-foreground">Verify that {handleOf} is yours</h2>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          This Instagram account is already on the platform. Add this code to your Instagram bio so we can confirm it is
-          yours. Once confirmed, the profile, its AI match history and any brand requests waiting for you move to this account.
+      <section className="bg-white rounded-[22px] p-6">
+        <p className="text-xs font-bold tracking-[0.06em] uppercase text-primary">Waiting for verification</p>
+        <h2 className="font-serif font-medium text-[26px] tracking-[-0.02em] mt-1.5 mb-2">Show us that {handleOf} is yours</h2>
+        <p className="text-[14.5px] text-muted-foreground leading-relaxed max-w-[620px]">
+          Add this code to your Instagram bio. Once we confirm it, the profile, its AI match history and any brand requests
+          waiting for you move to this account.
         </p>
-        <div className="flex items-center gap-2 flex-wrap">
-          <code className="px-4 py-2 rounded-xl bg-muted text-foreground font-mono text-lg tracking-wider">{claim.code}</code>
-          <Button
-            variant="outline"
-            size="sm"
-            className="rounded-xl"
-            onClick={() => { void navigator.clipboard?.writeText(claim.code); toast.success("Code copied"); }}
-          >
+        <div className="flex items-center gap-2 flex-wrap mt-4">
+          <code className="px-4 h-10 inline-flex items-center rounded-xl bg-muted font-mono text-lg tracking-wider">{claim.code}</code>
+          <button type="button" className={`${pill} border-[1.5px] border-foreground hover:bg-foreground hover:text-background`}
+            onClick={() => { void navigator.clipboard?.writeText(claim.code); toast.success("Code copied"); }}>
             <Copy className="w-3.5 h-3.5" /> Copy
-          </Button>
-          <Button variant="ghost" size="sm" className="rounded-xl ml-auto" onClick={() => void cancel()}>
+          </button>
+          <button type="button" className={`${pill} ml-auto text-muted-foreground hover:text-foreground`} onClick={() => void cancel()}>
             Cancel claim
-          </Button>
+          </button>
         </div>
-        <p className="text-xs text-muted-foreground">Status: waiting for verification.</p>
       </section>
     );
   }
 
   if (claim?.status === "approved" || hasClaimedProfile) {
     return claim?.status === "approved" ? (
-      <section className="bg-card rounded-3xl border border-emerald-500/30 p-4 flex items-center gap-2 text-sm">
-        <BadgeCheck className="w-5 h-5 text-emerald-300" /> {handleOf} is verified and linked to your account.
+      <section className="bg-white rounded-[22px] px-5 py-4 flex items-center gap-2.5 text-sm">
+        <BadgeCheck className="w-5 h-5 text-[#2F6B4F]" /> {handleOf} is verified and linked to your account.
       </section>
     ) : null;
   }
 
   return (
-    <section className="bg-card rounded-3xl border border-border p-6 space-y-3">
-      <div className="flex items-center gap-2">
-        <ShieldCheck className="w-5 h-5 text-primary" />
-        <h2 className="font-bold text-lg text-foreground">Already on Instagram? Claim your profile</h2>
-      </div>
-      <p className="text-sm text-muted-foreground">
+    <section className="bg-white rounded-[22px] p-6">
+      <h2 className="font-serif font-medium text-[26px] tracking-[-0.02em] mb-2">Already on Instagram? Claim your profile</h2>
+      <p className="text-[14.5px] text-muted-foreground leading-relaxed max-w-[620px]">
         Our AI already knows over 33,000 creators. If yours is one of them, claim it to keep its AI matches and receive the
         requests brands have sent you.
       </p>
-      {claim?.status === "rejected" && <p className="text-xs text-red-300">Your last claim was not approved.</p>}
-      <div className="flex gap-2 flex-wrap">
-        <Input className="max-w-xs" placeholder="@yourhandle" value={handle} onChange={(e) => setHandle(e.target.value)} />
-        <Button className="rounded-xl" disabled={busy || !handle.trim()} onClick={() => void start()}>
+      {claim?.status === "rejected" && <p className="text-sm text-destructive mt-2">Your last claim was not approved.</p>}
+      <div className="flex gap-2 flex-wrap mt-4">
+        <input
+          className="w-full max-w-[280px] h-10 px-3.5 rounded-xl border-[1.5px] border-border bg-background text-[14.5px] outline-none focus:border-foreground"
+          placeholder="@yourhandle" value={handle} onChange={(e) => setHandle(e.target.value)} aria-label="Your Instagram handle"
+        />
+        <button type="button" className={`${pill} bg-foreground text-background hover:opacity-90`} disabled={busy || !handle.trim()} onClick={() => void start()}>
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : "Claim"}
-        </Button>
+        </button>
       </div>
     </section>
   );
