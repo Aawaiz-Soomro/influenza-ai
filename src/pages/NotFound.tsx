@@ -2,12 +2,18 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import { Navbar } from "@/components/home/Navbar";
 import { Footer } from "@/components/home/Footer";
+import { useRole } from "@/hooks/useRole";
 
 const FACES = ["1494790108377-be9c29b29330", "1500648767791-00dcc994a43e", "1544005313-94ddf0286df2", "1506794778202-cad84cf45f1d", "1524504388940-b1c1722653e1"]
   .map((id) => `https://images.unsplash.com/photo-${id}?w=120&h=120&fit=crop&q=70&auto=format`);
 
 const NotFound = () => {
   useEffect(() => { document.title = "Page not found | Influenza"; }, []);
+  // signed-in people get their dashboard instead of "Log in"
+  const { role } = useRole();
+  const second = role === "influencer" ? { to: "/influencer/dashboard", label: "Your dashboard" }
+    : role === "brand" ? { to: "/brand/dashboard", label: "Your dashboard" }
+    : { to: "/auth?mode=login", label: "Log in" };
 
   return (
     <div className="min-h-screen bg-background text-foreground font-sans flex flex-col">
@@ -24,8 +30,8 @@ const NotFound = () => {
           <Link to="/" className="inline-flex items-center h-[46px] px-6 rounded-full bg-foreground text-background text-[15px] font-semibold hover:bg-primary transition-colors">
             Go to home
           </Link>
-          <Link to="/auth?mode=login" className="inline-flex items-center h-[46px] px-6 rounded-full border-[1.5px] border-foreground text-[15px] font-semibold hover:bg-foreground hover:text-background transition-colors">
-            Log in
+          <Link to={second.to} className="inline-flex items-center h-[46px] px-6 rounded-full border-[1.5px] border-foreground text-[15px] font-semibold hover:bg-foreground hover:text-background transition-colors">
+            {second.label}
           </Link>
         </div>
       </main>
