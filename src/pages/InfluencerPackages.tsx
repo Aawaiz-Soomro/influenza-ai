@@ -1,303 +1,259 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { ArrowLeft, Loader2, Package as PackageIcon, Plus, Pencil, Trash2, Sparkles } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InfluencerSidebar } from "@/components/influencer/InfluencerSidebar";
-import { InfluencerNavbar } from "@/components/influencer/InfluencerNavbar";
 
-type Tier = "Basic" | "Standard" | "Premium";
+// The database keeps one package per tier (unique influencer_id + tier, lowercase tier names).
+type Tier = "basic" | "standard" | "premium";
+const TIERS: { key: Tier; label: string; hint: string }[] = [
+  { key: "basic", label: "Basic", hint: "e.g. 1 Instagram post with caption" },
+  { key: "standard", label: "Standard", hint: "e.g. 1 post + 3 stories" },
+  { key: "premium", label: "Premium", hint: "e.g. 2 posts + reels + a performance report" },
+];
+
 type Pkg = {
   id: string;
-  influencer_id: string | null;
-  name: string;
+  influencer_id: string;
+  name: string | null;
   tier: Tier;
   description: string | null;
-  price: number;
-  delivery_days: number;
-  revisions: number;
+  price: number | null;
+  delivery_days: number | null;
+  revisions: number | null;
 };
 
-const TIERS: Tier[] = ["Basic", "Standard", "Premium"];
-const tierStyle = (t: Tier) =>
-  t === "Premium" ? "bg-primary/20 text-primary border-primary/40"
-  : t === "Standard" ? "bg-blue-500/15 text-blue-300 border-blue-500/30"
-  : "bg-muted text-muted-foreground border-border";
+type Draft = { tier: Tier; id: string | null; name: string; description: string; price: string; delivery_days: string; revisions: string };
 
 function InfluencerPackagesInner() {
   useEffect(() => { document.title = "Packages | Influenza"; }, []);
-  const navigate = useNavigate();
   const { influencerId, loading: idsLoading } = useUserIds();
   const [loading, setLoading] = useState(true);
   const [pkgs, setPkgs] = useState<Pkg[]>([]);
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Pkg | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [toDelete, setToDelete] = useState<Pkg | null>(null);
 
   // Only this creator's packages. Never query without the id: the table holds the packages of all 33.5k creators.
   const latest = useRef(0);
-  const load = async (uid: string | null) => {
+  const load = async (id: string | null) => {
     const ticket = ++latest.current;
-    if (!uid) { setPkgs([]); setLoading(false); return; }
-    setLoading(true);
-    const { data, error } = await supabase
-      .from("influencer_packages")
-      .select("*")
-      .eq("influencer_id", uid)
-      .order("price", { ascending: true });
-    if (ticket !== latest.current) return; // a newer load started meanwhile
+    if (!id) { setPkgs([]); setLoading(false); return; }
+    const { data, error } = await supabase.from("influencer_packages").select("*").eq("influencer_id", id);
+    if (ticket !== latest.current) return;
     if (error) toast.error("Could not load packages", { description: error.message });
     else setPkgs((data ?? []) as Pkg[]);
     setLoading(false);
   };
-
   useEffect(() => { if (!idsLoading) void load(influencerId ?? null); }, [influencerId, idsLoading]);
 
-  const handleDelete = async (id: string) => {
-    if (!confirm("Delete this package?")) return;
-    const { error } = await supabase.from("influencer_packages").delete().eq("id", id);
-    if (error) { toast.error("Delete failed", { description: error.message }); return; }
-    setPkgs((p) => p.filter((x) => x.id !== id));
-    toast.success("Deleted");
+  const byTier = (t: Tier) => pkgs.find((p) => p.tier === t);
+
+  const openEditor = (t: Tier) => {
+    const p = byTier(t);
+    const label = TIERS.find((x) => x.key === t)!.label;
+    setDraft({
+      tier: t,
+      id: p?.id ?? null,
+      name: p?.name ?? `${label} package`,
+      description: p?.description ?? "",
+      price: p?.price != null ? String(p.price) : "",
+      delivery_days: p?.delivery_days != null ? String(p.delivery_days) : t === "basic" ? "3" : t === "standard" ? "5" : "7",
+      revisions: p?.revisions != null ? String(p.revisions) : t === "basic" ? "1" : t === "standard" ? "2" : "3",
+    });
   };
 
-  if (idsLoading) {
-    return (
-      <main className="min-h-screen bg-background flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
-      </main>
-    );
-  }
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!draft || !influencerId) return;
+    const price = Number(draft.price);
+    if (!draft.name.trim()) return void toast.error("Give the package a name");
+    if (!(price > 0)) return void toast.error("Add a price");
+    setSaving(true);
+    const fields = {
+      name: draft.name.trim(),
+      description: draft.description.trim() || null,
+      price: Math.round(price),
+      delivery_days: Math.max(1, Math.round(Number(draft.delivery_days) || 1)),
+      revisions: Math.max(0, Math.round(Number(draft.revisions) || 0)),
+    };
+    const { data, error } = draft.id
+      ? await supabase.from("influencer_packages").update(fields).eq("id", draft.id).eq("influencer_id", influencerId).select().maybeSingle()
+      : await supabase.from("influencer_packages").insert({ ...fields, tier: draft.tier, influencer_id: influencerId }).select().maybeSingle();
+    setSaving(false);
+    if (error || !data) {
+      toast.error("Could not save the package", { description: error?.message ?? "Not allowed for this account." });
+      return;
+    }
+    setPkgs((prev) => [...prev.filter((p) => p.tier !== draft.tier), data as Pkg]);
+    toast.success(draft.id ? "Package updated" : "Package added");
+    setDraft(null);
+  };
+
+  const confirmDelete = async () => {
+    if (!toDelete) return;
+    setSaving(true);
+    const { error } = await supabase.from("influencer_packages").delete().eq("id", toDelete.id);
+    setSaving(false);
+    if (error) {
+      toast.error("Could not delete the package", {
+        description: /foreign key|violates/i.test(error.message) ? "A booking uses this package. Change its price instead." : error.message,
+      });
+      return;
+    }
+    setPkgs((p) => p.filter((x) => x.id !== toDelete.id));
+    toast.success("Package removed");
+    setToDelete(null);
+  };
+
+  const field = "w-full px-3.5 rounded-xl border-[1.5px] border-border bg-white text-[14.5px] outline-none focus:border-foreground transition-colors";
+  const label = "block text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground mb-1.5";
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="flex min-h-screen bg-background text-foreground">
       <InfluencerSidebar />
 
-      <main className="flex-1 flex flex-col">
-        <InfluencerNavbar />
+      <main className="flex-1 min-w-0 px-4 py-7 sm:px-8 lg:px-14 lg:py-11">
+        <div className="max-w-[1080px]">
+          <h1 className="font-serif font-medium text-[36px] lg:text-[44px] leading-[1.05] tracking-[-0.03em] mb-2">Packages</h1>
+          <p className="text-muted-foreground mb-8">This is the price list brands see on your profile. Every request starts from one of these.</p>
 
-        <div className="flex-1 px-6 py-10">
-          <div className="max-w-5xl">
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className="flex items-center gap-2 text-sm text-muted-foreground mb-6 hover:text-foreground transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" /> Back to Dashboard
-            </button>
-            <header className="mb-6 flex items-end justify-between gap-4 flex-wrap">
-              <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/15 text-primary text-xs font-semibold mb-3">
-                  <Sparkles className="w-3.5 h-3.5" /> My Packages
-                </div>
-                <h1 className="text-3xl font-extrabold tracking-tight">Packages</h1>
-              </div>
-              <Button onClick={() => { setEditing(null); setOpen(true); }} className="rounded-2xl">
-                <Plus className="w-4 h-4" /> Add Package
-              </Button>
-            </header>
-
-            {loading || idsLoading ? (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {[0,1,2].map((i) => (
-                  <div key={i} className="tile p-5 space-y-3">
-                    <Skeleton className="h-5 w-1/2" />
-                    <Skeleton className="h-4 w-1/3" />
-                    <Skeleton className="h-16 w-full" />
-                    <Skeleton className="h-9 w-full rounded-2xl" />
-                  </div>
-                ))}
-              </div>
-            ) : pkgs.length === 0 ? (
-              <div className="tile p-12 flex flex-col items-center text-center">
-                <div className="w-16 h-16 rounded-full bg-primary/15 text-primary flex items-center justify-center mb-4">
-                  <PackageIcon className="w-7 h-7" />
-                </div>
-                <h3 className="text-lg font-bold">No packages yet</h3>
-                <p className="text-sm text-muted-foreground mt-1 max-w-sm">
-                  Create your first package so brands can book you instantly.
-                </p>
-                <Button onClick={() => { setEditing(null); setOpen(true); }} className="rounded-2xl mt-5">
-                  <Plus className="w-4 h-4" /> Create Package
-                </Button>
-              </div>
-            ) : (
-              <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                {pkgs.map((p, i) => (
-                  <motion.article
-                    key={p.id}
-                    initial={{ opacity: 0, y: 16 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: i * 0.05 }}
-                    className="tile p-5 flex flex-col gap-3"
+          <div className="grid grid-cols-[minmax(0,1fr)] md:grid-cols-3 gap-3.5 items-stretch">
+            {TIERS.map(({ key, label: tierLabel, hint }) => {
+              const p = byTier(key);
+              const dark = key === "standard";
+              if (loading) return <Skeleton key={key} className="h-[330px] rounded-[24px]" />;
+              if (!p) {
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => openEditor(key)}
+                    className="rounded-[24px] border-2 border-dashed border-[#D9D1C4] p-[26px] text-left flex flex-col justify-center min-h-[240px] hover:border-foreground transition-colors"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-bold truncate">{p.name}</h3>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${tierStyle(p.tier)}`}>
-                        {p.tier}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground line-clamp-3">{p.description ?? "—"}</p>
-                    <div className="grid grid-cols-3 gap-2 text-xs">
-                      <Stat label="Price" value={`PKR ${Number(p.price).toLocaleString()}`} />
-                      <Stat label="Days" value={`${p.delivery_days}`} />
-                      <Stat label="Revisions" value={`${p.revisions}`} />
-                    </div>
-                    <div className="flex gap-2 mt-auto pt-2">
-                      <Button variant="secondary" className="rounded-2xl flex-1" onClick={() => { setEditing(p); setOpen(true); }}>
-                        <Pencil className="w-4 h-4" /> Edit
-                      </Button>
-                      <Button variant="ghost" className="rounded-2xl text-destructive hover:text-destructive" onClick={() => handleDelete(p.id)}>
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </motion.article>
-                ))}
-              </div>
-            )}
-
-            <PackageDialog
-              open={open}
-              onClose={() => setOpen(false)}
-              editing={editing}
-              userId={influencerId}
-              onSaved={(saved) => {
-                setPkgs((prev) => {
-                  const idx = prev.findIndex((p) => p.id === saved.id);
-                  if (idx === -1) return [...prev, saved];
-                  const next = [...prev];
-                  next[idx] = saved;
-                  return next;
-                });
-              }}
-            />
+                    <span className="text-xs font-bold tracking-[0.06em] uppercase text-muted-foreground">{tierLabel}</span>
+                    <span className="font-serif text-2xl tracking-[-0.02em] mt-1.5">+ Add a {tierLabel.toLowerCase()} package</span>
+                    <span className="text-sm text-muted-foreground mt-1.5">{hint}</span>
+                  </button>
+                );
+              }
+              return (
+                <article key={key} className={`rounded-[24px] p-[26px] flex flex-col ${dark ? "bg-foreground text-[#F3EEE6]" : "bg-white"}`}>
+                  <span className={`text-xs font-bold tracking-[0.06em] uppercase ${dark ? "text-[#A59D90]" : "text-muted-foreground"}`}>{tierLabel}</span>
+                  <h2 className="font-serif font-medium text-2xl tracking-[-0.02em] mt-1.5 mb-3.5">{p.name ?? tierLabel}</h2>
+                  <p className="font-serif font-medium text-[42px] leading-none tracking-[-0.03em]">
+                    <small className={`font-sans text-sm tracking-normal mr-1 ${dark ? "text-[#A59D90]" : "text-muted-foreground"}`}>PKR</small>
+                    {Number(p.price ?? 0).toLocaleString()}
+                  </p>
+                  <p className="text-[14.5px] leading-relaxed mt-4 mb-[18px]">{p.description || <span className="opacity-60">No description yet</span>}</p>
+                  <ul className={`text-sm border-t pt-3.5 mb-[22px] flex-1 space-y-2 ${dark ? "border-[#3A352F]" : "border-border"}`}>
+                    <li className="flex gap-2"><span className={dark ? "text-[#8FC2A5]" : "text-[#2F6B4F]"}>✓</span>Delivered in {p.delivery_days ?? "—"} days</li>
+                    <li className="flex gap-2"><span className={dark ? "text-[#8FC2A5]" : "text-[#2F6B4F]"}>✓</span>{p.revisions ?? 0} revision{p.revisions === 1 ? "" : "s"} included</li>
+                  </ul>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openEditor(key)}
+                      className={`flex-1 h-10 rounded-full border-[1.5px] text-sm font-semibold transition-colors ${
+                        dark ? "border-[#F3EEE6] hover:bg-[#F3EEE6] hover:text-foreground" : "border-foreground hover:bg-foreground hover:text-background"
+                      }`}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setToDelete(p)}
+                      className={`h-10 px-3 text-[13.5px] font-semibold ${dark ? "text-[#A59D90] hover:text-white" : "text-muted-foreground hover:text-foreground"}`}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
+
+          <p className="text-[13px] text-muted-foreground mt-[18px]">Brands booking from the AI shortlist get your Basic package unless they pick another.</p>
         </div>
       </main>
+
+      {/* Add / edit */}
+      <Dialog open={!!draft} onOpenChange={(o) => { if (!o && !saving) setDraft(null); }}>
+        <DialogContent className="bg-background border-0 rounded-[24px] sm:rounded-[24px] p-7 max-w-[460px]">
+          {draft && (
+            <form onSubmit={save}>
+              <DialogHeader className="text-left mb-4">
+                <DialogTitle className="font-serif font-medium text-[26px] tracking-[-0.02em]">
+                  {draft.id ? `Edit ${draft.name || "package"}` : `New ${TIERS.find((t) => t.key === draft.tier)!.label.toLowerCase()} package`}
+                </DialogTitle>
+                <DialogDescription>Brands see this on your profile and pick it when they send a request.</DialogDescription>
+              </DialogHeader>
+              <label className="block mb-3.5">
+                <span className={label}>Name</span>
+                <input className={`${field} h-11`} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required />
+              </label>
+              <label className="block mb-3.5">
+                <span className={label}>What brands get</span>
+                <textarea
+                  className={`${field} h-[76px] py-3 resize-none`}
+                  value={draft.description}
+                  onChange={(e) => setDraft({ ...draft, description: e.target.value })}
+                  placeholder={TIERS.find((t) => t.key === draft.tier)!.hint}
+                />
+              </label>
+              <div className="grid grid-cols-[1.4fr_1fr_1fr] gap-2.5">
+                <label className="block">
+                  <span className={label}>Price (PKR)</span>
+                  <input className={`${field} h-11`} type="number" min={1} value={draft.price} onChange={(e) => setDraft({ ...draft, price: e.target.value })} required />
+                </label>
+                <label className="block">
+                  <span className={label}>Days</span>
+                  <input className={`${field} h-11`} type="number" min={1} value={draft.delivery_days} onChange={(e) => setDraft({ ...draft, delivery_days: e.target.value })} />
+                </label>
+                <label className="block">
+                  <span className={label}>Revisions</span>
+                  <input className={`${field} h-11`} type="number" min={0} value={draft.revisions} onChange={(e) => setDraft({ ...draft, revisions: e.target.value })} />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 mt-6">
+                <button type="button" disabled={saving} onClick={() => setDraft(null)} className="h-11 px-5 rounded-full text-sm font-semibold text-muted-foreground hover:text-foreground">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className="h-11 px-6 rounded-full bg-foreground text-background text-sm font-semibold inline-flex items-center hover:opacity-90 disabled:opacity-60">
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
+                </button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete */}
+      <Dialog open={!!toDelete} onOpenChange={(o) => { if (!o && !saving) setToDelete(null); }}>
+        <DialogContent className="bg-background border-0 rounded-[24px] sm:rounded-[24px] p-7 max-w-[420px]">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-serif font-medium text-[26px] tracking-[-0.02em]">Delete {toDelete?.name ?? "this package"}?</DialogTitle>
+            <DialogDescription>
+              Brands won't be able to pick it any more. Past bookings keep their agreed price but no longer show the package name. To change a price, edit it instead.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 mt-4">
+            <button type="button" disabled={saving} onClick={() => setToDelete(null)} className="h-11 px-5 rounded-full text-sm font-semibold text-muted-foreground hover:text-foreground">
+              Keep it
+            </button>
+            <button type="button" disabled={saving} onClick={() => void confirmDelete()} className="h-11 px-6 rounded-full bg-destructive text-destructive-foreground text-sm font-semibold inline-flex items-center hover:opacity-90 disabled:opacity-60">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Delete"}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
-
-const Stat = ({ label, value }: { label: string; value: string }) => (
-  <div className="bg-muted/40 rounded-xl px-2 py-1.5">
-    <div className="text-muted-foreground text-[9px] uppercase tracking-wider">{label}</div>
-    <div className="font-semibold text-xs">{value}</div>
-  </div>
-);
-
-const PackageDialog = ({
-  open,
-  onClose,
-  editing,
-  userId,
-  onSaved,
-}: {
-  open: boolean;
-  onClose: () => void;
-  editing: Pkg | null;
-  userId: string | null;
-  onSaved: (p: Pkg) => void;
-}) => {
-  const [form, setForm] = useState<Partial<Pkg>>(editing ?? {});
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (editing) setForm(editing);
-    else setForm({});
-  }, [editing, open]);
-
-  const handleSave = async () => {
-    if (!userId || !form.name) return;
-    setSaving(true);
-    const { data, error } = editing
-      ? await supabase.from("influencer_packages").update(form).eq("id", editing.id).select().maybeSingle()
-      : await supabase
-          .from("influencer_packages")
-          .insert([{ ...form, influencer_id: userId }])
-          .select()
-          .maybeSingle();
-    setSaving(false);
-    if (error) { toast.error("Save failed", { description: error.message }); return; }
-    if (data) onSaved(data as Pkg);
-    onClose();
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="rounded-3xl">
-        <DialogHeader>
-          <DialogTitle className="font-serif text-lg">{editing ? "Edit Package" : "New Package"}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-3 py-4">
-          <div className="space-y-2">
-            <Label>Name *</Label>
-            <Input
-              value={form.name ?? ""}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="rounded-2xl"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Tier</Label>
-            <div className="flex gap-2">
-              {TIERS.map((t) => (
-                <Button
-                  key={t}
-                  variant={form.tier === t ? "default" : "ghost"}
-                  className="rounded-2xl"
-                  onClick={() => setForm({ ...form, tier: t })}
-                >
-                  {t}
-                </Button>
-              ))}
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label>Description</Label>
-            <Textarea
-              value={form.description ?? ""}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="rounded-2xl resize-none"
-              rows={2}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div className="space-y-2">
-              <Label>Price</Label>
-              <Input type="number" value={form.price ?? ""} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} />
-            </div>
-            <div className="space-y-2">
-              <Label>Delivery Days</Label>
-              <Input
-                type="number"
-                value={form.delivery_days ?? ""}
-                onChange={(e) => setForm({ ...form, delivery_days: Number(e.target.value) })}
-              />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label>Revisions</Label>
-            <Input type="number" value={form.revisions ?? ""} onChange={(e) => setForm({ ...form, revisions: Number(e.target.value) })} />
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="ghost" className="rounded-2xl" onClick={onClose}>Cancel</Button>
-          <Button onClick={handleSave} disabled={saving} className="rounded-2xl">
-            {saving ? <><Loader2 className="w-4 h-4 animate-spin" /> Saving...</> : "Save"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-};
 
 export default function InfluencerPackages() {
   return <ErrorBoundary><InfluencerPackagesInner /></ErrorBoundary>;
