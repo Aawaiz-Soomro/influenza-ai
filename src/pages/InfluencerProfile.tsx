@@ -24,6 +24,7 @@ type Row = {
   twitter_handle: string | null;
   rating_avg: number | null;
   rating_count: number | null;
+  created_at: string | null;
   follower_tier: string | null;
 };
 type Pkg = { id: string; name: string | null; tier: string | null; description: string | null; price: number | null; delivery_days: number | null };
@@ -35,6 +36,15 @@ const handleOf = (s: string) => s.trim().replace(/^https?:\/\/(www\.)?(instagram
 
 
 const categoryLabel = (niche: string | null) => CATEGORIES.find((c) => c.key === (niche ?? "").toLowerCase())?.label ?? (niche || null);
+
+/**
+ * Followers and engagement feed the AI ranking, so creators can't change them when they came from the Instagram dataset.
+ * A dataset profile already has numbers and was imported (it has a post count, or it was created by the dataset import,
+ * which finished on 30 Nov 2026). Creators who signed up fresh still enter their own numbers.
+ */
+const DATASET_IMPORT_END = "2026-12-01T00:00:00Z";
+export const statsFromDataset = (r: Pick<Row, "follower_count" | "post_count" | "created_at"> | null) =>
+  !!r && (r.follower_count ?? 0) > 0 && (r.post_count != null || (!!r.created_at && r.created_at < DATASET_IMPORT_END));
 
 function InfluencerProfileInner({ startEditing = false }: { startEditing?: boolean }) {
   useEffect(() => { document.title = "Profile | Influenza"; }, []);
@@ -51,7 +61,7 @@ function InfluencerProfileInner({ startEditing = false }: { startEditing?: boole
     if (!influencerId) { setLoading(false); return; }
     const [rowRes, pkgRes, revRes] = await Promise.all([
       supabase.from("influencers")
-        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, post_count, instagram_handle, twitter_handle, rating_avg, rating_count, follower_tier")
+        .select("id, name, niche, bio, avatar_url, follower_count, engagement_rate, post_count, instagram_handle, twitter_handle, rating_avg, rating_count, follower_tier, created_at")
         .eq("id", influencerId).maybeSingle(),
       supabase.from("influencer_packages").select("id, name, tier, description, price, delivery_days").eq("influencer_id", influencerId).order("price", { ascending: true }),
       supabase.rpc("influencer_reviews", { p_influencer_id: influencerId, p_limit: 3 }),
@@ -217,6 +227,7 @@ function EditPanel({ row, authId, onClose, onSaved }: { row: Row | null; authId:
   });
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const locked = statsFromDataset(row);
   const fileRef = useRef<HTMLInputElement>(null);
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -249,8 +260,11 @@ function EditPanel({ row, authId, onClose, onSaved }: { row: Row | null; authId:
       bio: form.bio.trim() || null,
       instagram_handle: ig,
       twitter_handle: handleOf(form.twitter_handle) || null,
-      follower_count: form.follower_count.trim() ? Math.max(0, Math.round(Number(form.follower_count))) : null,
-      engagement_rate: form.engagement_rate.trim() ? Number(form.engagement_rate) : null,
+      // dataset numbers are never sent, so they can't be changed from here
+      ...(locked ? {} : {
+        follower_count: form.follower_count.trim() ? Math.max(0, Math.round(Number(form.follower_count))) : null,
+        engagement_rate: form.engagement_rate.trim() ? Number(form.engagement_rate) : null,
+      }),
       avatar_url: form.avatar_url,
     };
     const { error } = row
@@ -311,10 +325,17 @@ function EditPanel({ row, authId, onClose, onSaved }: { row: Row | null; authId:
             <label className="block mb-3.5"><span className={label}>Instagram</span>
               <input className={`${field} h-11`} value={form.instagram_handle} onChange={(e) => set("instagram_handle", e.target.value)} placeholder="@handle" /></label>
             <label className="block mb-3.5"><span className={label}>Followers</span>
-              <input className={`${field} h-11`} type="number" min={0} value={form.follower_count} onChange={(e) => set("follower_count", e.target.value)} /></label>
+              <input className={`${field} h-11 ${locked ? "bg-muted text-muted-foreground cursor-not-allowed" : ""}`} type="number" min={0}
+                readOnly={locked} aria-readonly={locked} value={form.follower_count} onChange={(e) => set("follower_count", e.target.value)} /></label>
             <label className="block mb-3.5"><span className={label}>Engagement (%)</span>
-              <input className={`${field} h-11`} type="number" min={0} step="0.01" value={form.engagement_rate} onChange={(e) => set("engagement_rate", e.target.value)} /></label>
+              <input className={`${field} h-11 ${locked ? "bg-muted text-muted-foreground cursor-not-allowed" : ""}`} type="number" min={0} step="0.01"
+                readOnly={locked} aria-readonly={locked} value={form.engagement_rate} onChange={(e) => set("engagement_rate", e.target.value)} /></label>
           </div>
+          {locked && (
+            <p className="text-[12.5px] text-muted-foreground -mt-1.5 mb-3.5 leading-relaxed">
+              Followers and engagement come from your Instagram data and are what the AI ranks you on, so they can't be edited here.
+            </p>
+          )}
           <label className="block mb-5"><span className={label}>X / Twitter <span className="font-medium text-muted-foreground">· optional</span></span>
             <input className={`${field} h-11`} value={form.twitter_handle} onChange={(e) => set("twitter_handle", e.target.value)} placeholder="@handle" /></label>
 
