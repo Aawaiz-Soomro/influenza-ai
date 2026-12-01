@@ -151,8 +151,12 @@ function CampaignMatchInner() {
 
   // ?campaign=<id>: open a campaign that already exists (from Home or Campaigns): fill the brief, show its
   // last saved shortlist, and re-run the AI for it instead of creating a new one.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const existingId = searchParams.get("campaign");
+  // ?run=1 (from "Create and find creators" on the New campaign page): start matching once the brief is loaded
+  const autoRun = searchParams.get("run") === "1";
+  const [briefLoaded, setBriefLoaded] = useState(false);
+  const autoRan = useRef(false);
   const [savedAt, setSavedAt] = useState<string | null>(null); // results on screen are the saved ones from this time
   useEffect(() => {
     if (!brandId || !existingId) return;
@@ -174,10 +178,11 @@ function CampaignMatchInner() {
         preferred_tier: data.preferred_tier && data.preferred_tier !== "any" ? data.preferred_tier : "",
         description: data.description ?? "",
       }));
+      setBriefLoaded(true);
 
       type Saved = { influencer_id: string | null; username: string; match_score: number; reason: string | null };
       const saved = (Array.isArray(data.match_results) ? data.match_results : []) as Saved[];
-      if (saved.length === 0) return;
+      if (saved.length === 0 || autoRun) return; // a fresh run is starting: don't show the old shortlist over it
       const ids = saved.map((m) => m.influencer_id).filter((x): x is string => !!x);
       const { data: rows } = ids.length
         ? await supabase
@@ -380,6 +385,16 @@ function CampaignMatchInner() {
       registered_only: form.registered_only,
     });
   };
+
+  useEffect(() => {
+    if (!autoRun || !briefLoaded || autoRan.current) return;
+    autoRan.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete("run");
+    setSearchParams(next, { replace: true }); // a reload should not start another run
+    void handleSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun, briefLoaded]);
 
   // Which of the three progress steps the backend is on ("waiting in queue" / "loading models" -> 0, ...).
   const stageIndex = /scrap/i.test(job.stage) ? 1 : /rank|done/i.test(job.stage) ? 2 : 0;
