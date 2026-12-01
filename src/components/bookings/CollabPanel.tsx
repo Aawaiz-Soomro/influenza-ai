@@ -109,7 +109,7 @@ export function CollabPanel({ c, role, onClose, onChanged }: { c: Collab; role: 
 
             {c.message && (
               <div className="bg-white rounded-2xl px-4 py-3.5 text-sm mb-3">
-                <p className={h3}>Your brief</p>
+                <p className={h3}>{role === "brand" ? "Your brief" : "The brief"}</p>
                 <p className="whitespace-pre-line">{c.message}</p>
               </div>
             )}

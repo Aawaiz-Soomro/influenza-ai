@@ -1,21 +1,32 @@
-import { useState } from "react";
-import { ChevronLeft, ChevronRight, Home, User, Calendar, Package, LogOut, Zap } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Calendar, Home, LogOut, Package, User } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
 import { toast } from "sonner";
 import { MobileNav } from "@/components/MobileNav";
+import { Logo } from "@/components/home/Logo";
+import { useUserIds } from "@/hooks/useUserIds";
 
 const MENU_ITEMS = [
-  { label: "Dashboard", path: "/influencer/dashboard", icon: Home },
-  { label: "Profile", path: "/influencer/profile", icon: User },
+  { label: "Home", path: "/influencer/dashboard", icon: Home },
   { label: "Bookings", path: "/influencer/bookings", icon: Calendar },
   { label: "Packages", path: "/influencer/packages", icon: Package },
+  { label: "Profile", path: "/influencer/profile", icon: User },
 ];
 
+/** Quiet left sidebar for creator pages, same as the brand one (phones get the bottom tab bar instead). */
 export const InfluencerSidebar = () => {
-  const [open, setOpen] = useState(true);
   const location = useLocation();
   const navigate = useNavigate();
+  const { influencerId } = useUserIds();
+  const [me, setMe] = useState<{ handle: string | null; avatar: string | null } | null>(null);
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    if (!influencerId) return;
+    supabase.from("influencers").select("instagram_handle, name, avatar_url").eq("id", influencerId).maybeSingle()
+      .then(({ data }) => setMe({ handle: data?.instagram_handle || data?.name || null, avatar: data?.avatar_url ?? null }));
+  }, [influencerId]);
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
@@ -23,68 +34,58 @@ export const InfluencerSidebar = () => {
     navigate("/", { replace: true });
   };
 
+  const handle = me?.handle ? `@${me.handle.replace(/^@+/, "")}` : "Your profile";
+
   return (
     <>
-      {/* Sidebar */}
-      <aside
-        className={`hidden md:flex md:flex-col fixed left-0 top-0 h-screen bg-card border-r border-border transition-all duration-300 z-40 ${
-          open ? "w-64" : "w-20"
-        }`}
-      >
-        {/* Logo */}
-        <div className="h-16 flex items-center gap-3 px-4 border-b border-border">
-          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center shrink-0">
-            <Zap className="w-5 h-5 text-primary-foreground" />
-          </div>
-          {open && <span className="font-bold text-foreground font-serif">Influenza</span>}
-        </div>
+      <aside className="hidden md:flex md:flex-col fixed left-0 top-0 h-screen w-[232px] bg-background border-r border-border px-4 py-6 z-40">
+        <div className="px-3 pb-7"><Logo className="text-[23px]" /></div>
 
-        {/* Menu Items */}
-        <nav className="p-4 space-y-2 flex-1">
+        <nav className="space-y-1 flex-1">
           {MENU_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = location.pathname === item.path;
+            const active = location.pathname === item.path || (item.path === "/influencer/profile" && location.pathname.startsWith("/influencer/profile"));
             return (
               <Link
                 key={item.path}
                 to={item.path}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg transition-colors ${
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                className={`flex items-center gap-3 h-[42px] px-3 rounded-xl text-[14.5px] font-semibold transition-colors ${
+                  active
+                    ? "bg-white text-foreground shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted"
                 }`}
               >
-                <Icon className="w-5 h-5 shrink-0" />
-                {open && <span className="text-sm font-medium">{item.label}</span>}
+                <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.8} />
+                {item.label}
               </Link>
             );
           })}
         </nav>
 
-        {/* Logout Button */}
-        <div className="p-4 border-t border-border">
+        <div className="flex items-center gap-2.5 px-3 pt-3 border-t border-border">
+          {me?.avatar && !broken ? (
+            <img src={me.avatar} alt="" onError={() => setBroken(true)} className="w-[34px] h-[34px] rounded-full object-cover bg-muted shrink-0" />
+          ) : (
+            <span className="w-[34px] h-[34px] rounded-full bg-primary/15 text-primary flex items-center justify-center font-bold shrink-0">
+              {handle.replace("@", "")[0]?.toUpperCase() ?? "C"}
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            <b className="block text-sm font-semibold truncate">{handle}</b>
+            <small className="text-xs text-muted-foreground">Creator</small>
+          </div>
           <button
             onClick={handleLogout}
-            className="flex items-center gap-3 w-full px-4 py-3 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            title="Log out"
+            aria-label="Log out"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
           >
-            <LogOut className="w-5 h-5 shrink-0" />
-            {open && <span className="text-sm font-medium">Logout</span>}
+            <LogOut className="w-4 h-4" />
           </button>
         </div>
       </aside>
 
-      {/* Toggle Button */}
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="hidden md:flex fixed left-4 top-20 z-50 items-center justify-center"
-      >
-        <div className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg hover:opacity-90 transition-opacity">
-          {open ? <ChevronLeft className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
-        </div>
-      </button>
-
-      {/* Spacer */}
-      <div className={`hidden md:block shrink-0 transition-all duration-300 ${open ? "w-64" : "w-20"}`} />
+      <div className="hidden md:block w-[232px] shrink-0" />
 
       {/* Phones: bottom tab bar instead of the sidebar */}
       <MobileNav items={MENU_ITEMS} onLogout={handleLogout} />
