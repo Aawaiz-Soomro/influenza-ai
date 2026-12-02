@@ -175,7 +175,7 @@ function BrandNewCampaignInner() {
                 ? "Give the campaign a name to continue."
                 : !handle
                   ? "Add your Instagram so the AI can read your style. You can still save it for later."
-                  : "Matching takes about a minute. You can re-run it any time from Campaigns."}
+                  : "The first match for a new brand can take up to 15 minutes; after that it takes seconds. You can leave this page and come back."}
             </p>
           </aside>
         </div>

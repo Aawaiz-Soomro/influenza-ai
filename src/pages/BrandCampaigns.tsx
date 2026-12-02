@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers } from "@/lib/format";
+import { formatFollowers, topShare } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { collabStatusLabel, type Collab, createBooking, fetchCollabs, formatDate, formatPKR, isOpenBooking, STAGES } from "@/lib/bookings";
 import { CollabPanel, stageOf } from "@/components/bookings/CollabPanel";
@@ -53,7 +53,6 @@ type CreatorInfo = {
 };
 
 const SHOWN = 5; // matches listed when a campaign is opened
-const pct = (s: number) => (s >= 99.5 ? s.toFixed(2) : String(Math.round(s)));
 
 /** Small status pill: green once the work is done, rust while it waits on someone, grey when closed. */
 function StatusPill({ c, onClick }: { c: Collab; onClick?: () => void }) {
@@ -272,7 +271,7 @@ function BrandCampaignsInner() {
                                         {[info?.niche, info?.follower_count != null ? formatFollowers(info.follower_count) : null].filter(Boolean).join(" · ") || "—"}
                                       </small>
                                     </span>
-                                    <span className="hidden sm:block w-[64px] text-right text-[13.5px] font-semibold text-[#2F6B4F]">{pct(Number(m.match_score))}%</span>
+                                    <span className="hidden sm:block w-[86px] text-right text-[13.5px] font-semibold text-[#2F6B4F]">{topShare(Number(m.match_score))}</span>
                                     <span className="w-[118px] flex justify-end">
                                       {existing ? (
                                         <StatusPill c={existing} onClick={() => setPanelId(existing.id)} />

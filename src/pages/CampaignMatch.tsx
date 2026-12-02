@@ -3,6 +3,7 @@ import { Check, Loader2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
+import { topShare } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
@@ -32,7 +33,8 @@ type MatchResult = {
   avatar_url: string | null;
   engagement_rate: number | null; // null = creator is not in our database
   rate_per_post: number | null;
-  match_score: number; // 0-100
+  match_score: number; // 0-100: AI rows = percentile among all creators; quick-match rows = similarity
+  similarity?: boolean; // quick database matches (AI server down): match_score is a similarity, not a rank
   reason?: string;
   reasons?: string[];
   tier?: string | null;
@@ -268,6 +270,7 @@ function CampaignMatchInner() {
       engagement_rate: Number(r.engagement_rate ?? 0),
       rate_per_post: r.rate_per_post != null ? Number(r.rate_per_post) : null,
       match_score: toPercent(r.similarity),
+      similarity: true,
     }));
     if (matches.length === 0) {
       // nothing to show: say why instead of an empty "Top 0 matches"
@@ -408,8 +411,6 @@ function CampaignMatchInner() {
   const handle = normalizeHandle(form.brand_instagram);
   const steps = ["Getting the AI ready", `Reading @${handle || "your brand"}'s Instagram`, "Ranking 33,546 creators"];
   const shown = mode === "classifier" && classifierResults ? classifierResults : results;
-  // re-ranker scores cluster just under 100, so keep two decimals there or every row reads "100%"
-  const pct = (s: number) => (s >= 99.5 ? s.toFixed(2) : String(Math.round(s)));
 
   if (idsLoading) {
     return (
@@ -512,7 +513,7 @@ function CampaignMatchInner() {
           {busy && !results ? (
             <div className={panel}>
               <h3 className="font-serif font-medium text-[26px] text-foreground tracking-[-0.02em]">Finding your creators…</h3>
-              <p className="mt-1">Usually about a minute. The first run after a quiet spell can take a few.</p>
+              <p className="mt-1">The first match for a new brand reads its Instagram and can take up to 15 minutes. After that it takes seconds.</p>
               <ul className="mt-6 grid gap-3 text-left">
                 {steps.map((label, i) => {
                   const state = job.status === "starting" ? (i === 0 ? "now" : "") : i < stageIndex ? "done" : i === stageIndex ? "now" : "";
@@ -632,8 +633,8 @@ function CampaignMatchInner() {
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex sm:flex-col items-center sm:items-end justify-between gap-2">
                         <span className="sm:text-right">
-                          <small className="text-xs text-muted-foreground sm:block mr-1.5">match</small>
-                          <b className="font-serif font-medium text-2xl tracking-[-0.02em]">{pct(r.match_score)}%</b>
+                          <b className="font-serif font-medium text-2xl tracking-[-0.02em] sm:block mr-1.5">{r.similarity ? `${Math.round(r.match_score)}%` : topShare(r.match_score)}</b>
+                          <small className="text-xs text-muted-foreground">{r.similarity ? "similarity" : "of 33.5k creators"}</small>
                         </span>
                         {inDb && (
                           <button type="button" onClick={() => setOpenId(r.id)}
