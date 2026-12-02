@@ -19,7 +19,8 @@ function BrandNewCampaignInner() {
   const { brandId } = useUserIds();
 
   const [name, setName] = useState("");
-  const [instagram, setInstagram] = useState("");
+  // the Instagram saved on the brand's profile; matching always uses it (null = loading, "" = none saved)
+  const [instagram, setInstagram] = useState<string | null>(null);
   const [budget, setBudget] = useState("");
   const [tier, setTier] = useState<string | null>(null);
   const [audience, setAudience] = useState<string[]>([]);
@@ -30,7 +31,7 @@ function BrandNewCampaignInner() {
   useEffect(() => {
     if (!brandId) return;
     supabase.from("profiles").select("instagram_handle").eq("id", brandId).maybeSingle()
-      .then(({ data }) => { if (data?.instagram_handle) setInstagram((cur) => cur || `@${cleanHandle(data.instagram_handle)}`); });
+      .then(({ data }) => setInstagram(cleanHandle(data?.instagram_handle ?? "")));
   }, [brandId]);
 
   const toggleAudience = (a: string) => setAudience((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
@@ -44,7 +45,7 @@ function BrandNewCampaignInner() {
       .insert({
         brand_id: brandId,
         name: name.trim(),
-        brand_instagram: cleanHandle(instagram) || null,
+        brand_instagram: cleanHandle(instagram ?? "") || null,
         description: description.trim() || null,
         max_budget: Number(budget) > 0 ? Math.round(Number(budget)) : null,
         target_audience: audience,
@@ -76,7 +77,7 @@ function BrandNewCampaignInner() {
       on ? "bg-foreground border-foreground text-background" : "bg-white border-border text-muted-foreground hover:text-foreground"
     }`;
 
-  const handle = cleanHandle(instagram);
+  const handle = cleanHandle(instagram ?? "");
   const facts: [string, string][] = [
     ["Instagram", handle ? `@${handle}` : "—"],
     ["Budget", Number(budget) > 0 ? `PKR ${Math.round(Number(budget)).toLocaleString()}` : "No limit"],
@@ -104,7 +105,17 @@ function BrandNewCampaignInner() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <label className="block">
                   <span className={label}>Your Instagram <span className={hint}>· the AI reads it</span></span>
-                  <input className={`${field} h-[46px]`} value={instagram} onChange={(e) => setInstagram(e.target.value)} placeholder="@yourbrand" />
+                  {instagram === "" ? (
+                    <span className="block text-[13px] rounded-xl bg-primary/10 px-3.5 py-3 leading-snug">
+                      Not set yet. <Link to="/brand/profile" className="font-semibold underline underline-offset-2">Add it in your profile</Link>
+                    </span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      <input className={`${field} h-[46px] bg-muted text-muted-foreground cursor-not-allowed`} readOnly aria-readonly
+                        value={instagram ? `@${instagram}` : "Loading…"} />
+                      <Link to="/brand/profile" className="shrink-0 text-[12.5px] font-semibold underline underline-offset-2 text-muted-foreground hover:text-foreground">Change</Link>
+                    </span>
+                  )}
                 </label>
                 <label className="block">
                   <span className={label}>Budget per creator <span className={hint}>· PKR</span></span>
@@ -174,7 +185,7 @@ function BrandNewCampaignInner() {
               {!name.trim()
                 ? "Give the campaign a name to continue."
                 : !handle
-                  ? "Add your Instagram so the AI can read your style. You can still save it for later."
+                  ? "Add your brand's Instagram in your profile so the AI can read your style. You can still save it for later."
                   : "The first match for a new brand can take up to 15 minutes; after that it takes seconds. You can leave this page and come back."}
             </p>
           </aside>

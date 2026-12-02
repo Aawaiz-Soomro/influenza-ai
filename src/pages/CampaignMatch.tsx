@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Check, Loader2 } from "lucide-react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
 import { topShare } from "@/lib/format";
@@ -174,7 +174,7 @@ function CampaignMatchInner() {
       setForm((f) => ({
         ...f,
         name: data.name ?? "",
-        brand_instagram: data.brand_instagram || f.brand_instagram,
+        brand_instagram: f.brand_instagram, // always the profile's Instagram, never the one saved with the campaign
         max_budget: data.max_budget ? String(data.max_budget) : "",
         target_audience: Array.isArray(data.target_audience) ? data.target_audience : [],
         preferred_tier: data.preferred_tier && data.preferred_tier !== "any" ? data.preferred_tier : "",
@@ -220,19 +220,20 @@ function CampaignMatchInner() {
     return () => { cancelled = true; };
   }, [brandId, existingId]);
 
+  // Matching always uses the Instagram saved on the brand's profile (the server enforces the same rule).
+  const [profileIg, setProfileIg] = useState<string | null>(null); // null = loading, "" = none saved
   useEffect(() => {
-    if (brandId && !existingId) {
-      supabase
-        .from("profiles")
-        .select("instagram_handle")
-        .eq("id", brandId)
-        .maybeSingle()
-        .then(({ data }) => {
-          if (data && data.instagram_handle) {
-            update("brand_instagram", data.instagram_handle);
-          }
-        });
-    }
+    if (!brandId) return;
+    supabase
+      .from("profiles")
+      .select("instagram_handle")
+      .eq("id", brandId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const h = normalizeHandle(data?.instagram_handle ?? "");
+        setProfileIg(h);
+        update("brand_instagram", h);
+      });
   }, [brandId]);
 
   const toggleAudience = (a: string) =>
@@ -448,7 +449,18 @@ function CampaignMatchInner() {
           </div>
           <div className="mb-4">
             <label className={lbl} htmlFor="m-ig">Your Instagram</label>
-            <input id="m-ig" className={field} required value={form.brand_instagram} onChange={(e) => update("brand_instagram", e.target.value)} placeholder="@yourbrand" />
+            {profileIg === "" ? (
+              <p className="text-[13px] rounded-xl bg-primary/10 px-3.5 py-3">
+                Add your brand's Instagram to your profile first. The AI reads it to understand your style.{" "}
+                <Link to="/brand/profile" className="font-semibold underline underline-offset-2">Go to profile</Link>
+              </p>
+            ) : (
+              <div className="flex items-center gap-2">
+                <input id="m-ig" className={`${field} bg-muted text-muted-foreground cursor-not-allowed`} readOnly aria-readonly
+                  value={profileIg ? `@${profileIg}` : "Loading…"} />
+                <Link to="/brand/profile" className="shrink-0 text-[12.5px] font-semibold underline underline-offset-2 text-muted-foreground hover:text-foreground">Change</Link>
+              </div>
+            )}
           </div>
           <div className="mb-4 grid grid-cols-2 gap-3">
             <div>
