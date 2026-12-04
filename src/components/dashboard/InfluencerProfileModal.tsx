@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { X, Instagram, Youtube, Twitter, Music2, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers } from "@/lib/format";
+import { formatFollowers, realPhoto } from "@/lib/format";
 import { InquiryFormDialog } from "./InquiryFormDialog";
 import { useRole } from "@/hooks/useRole";
 
@@ -149,8 +149,8 @@ export const InfluencerProfileModal = ({ influencerId, onClose }: Props) => {
                 <div>
                   {/* Header */}
                   <div className="flex items-center gap-4 mt-6 mb-4">
-                    {inf.avatar_url ? (
-                      <img src={inf.avatar_url} alt="" className="w-[84px] h-[84px] rounded-full object-cover bg-muted shrink-0" />
+                    {realPhoto(inf.avatar_url) ? (
+                      <img src={realPhoto(inf.avatar_url)!} alt="" className="w-[84px] h-[84px] rounded-full object-cover bg-muted shrink-0" />
                     ) : (
                       <span className="w-[84px] h-[84px] rounded-full bg-muted shrink-0 flex items-center justify-center text-2xl font-bold text-muted-foreground">
                         {inf.name?.[0]?.toUpperCase()}

@@ -9,6 +9,7 @@ import { BrandSidebar } from "@/components/brand/BrandSidebar";
 import { NotificationBell } from "@/components/NotificationBell";
 import { InfluencerProfileModal } from "@/components/dashboard/InfluencerProfileModal";
 import { fetchCollabs, formatPKR, type Collab } from "@/lib/bookings";
+import { realPhoto } from "@/lib/format";
 
 type Match = { influencer_id: string; username: string; match_score: number };
 type Campaign = {
@@ -45,8 +46,9 @@ const Avatar = ({ p, size = 44, ring = false }: { p?: Person | null; size?: numb
   const [broken, setBroken] = useState(false);
   const label = (p?.instagram_handle || p?.name || "?").replace(/^@/, "");
   const cls = `rounded-full object-cover shrink-0 bg-muted ${ring ? "border-[2.5px] border-white" : ""}`;
-  return p?.avatar_url && !broken ? (
-    <img src={p.avatar_url} alt="" width={size} height={size} onError={() => setBroken(true)} className={cls} style={{ width: size, height: size }} />
+  const photo = realPhoto(p?.avatar_url);
+  return photo && !broken ? (
+    <img src={photo} alt="" width={size} height={size} onError={() => setBroken(true)} className={cls} style={{ width: size, height: size }} />
   ) : (
     <span className={`${cls} flex items-center justify-center text-xs font-bold text-muted-foreground`} style={{ width: size, height: size }}>
       {label[0]?.toUpperCase()}

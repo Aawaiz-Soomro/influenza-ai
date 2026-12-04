@@ -14,3 +14,8 @@ export const topShare = (percentile: number): string => {
   const top = Math.max(100 - Number(percentile || 0), 0.01);
   return `Top ${top < 0.1 ? top.toFixed(2) : top < 1 ? top.toFixed(1) : Math.round(top)}%`;
 };
+
+/** A creator's real photo, or null. Imported dataset creators only have random stock faces (pravatar.cc),
+ *  which repeat and are not them, so the UI shows their initial instead. */
+export const realPhoto = (url: string | null | undefined): string | null =>
+  url && !/(^|\/\/)i\.pravatar\.cc\//i.test(url) ? url : null;

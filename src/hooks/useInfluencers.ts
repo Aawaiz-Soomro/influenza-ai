@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { realPhoto } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 import type { CategoryKey } from "@/lib/categories";
 
@@ -47,7 +48,7 @@ const mapRow = (row: Row, index: number): Influencer => ({
   following: row.following_count ?? 0,
   posts: row.post_count ?? 0,
   engagement: Number(row.engagement_rate ?? 0),
-  image: row.avatar_url ?? undefined,
+  image: realPhoto(row.avatar_url) ?? undefined,
   tier: row.follower_tier,
   claimed: !!row.is_claimed,
   ratePerPost: row.rate_per_post,

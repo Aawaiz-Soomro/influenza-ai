@@ -3,7 +3,7 @@ import { Check, Loader2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
-import { topShare } from "@/lib/format";
+import { realPhoto, topShare } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
@@ -124,7 +124,7 @@ async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
       id: inf ? String(inf.id) : `ext:${row.username}`,
       name: inf?.name ?? row.username,
       niche: inf?.niche ?? row.content_category,
-      avatar_url: inf?.avatar_url ?? null,
+      avatar_url: realPhoto(inf?.avatar_url),
       engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
       rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
       match_score: toPercent(row.match_score),
@@ -203,7 +203,7 @@ function CampaignMatchInner() {
             id: inf ? String(inf.id) : `ext:${m.username}`,
             name: inf?.name ?? m.username,
             niche: inf?.niche ?? "",
-            avatar_url: inf?.avatar_url ?? null,
+            avatar_url: realPhoto(inf?.avatar_url),
             engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
             rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
             match_score: Number(m.match_score) || 0,
@@ -267,7 +267,7 @@ function CampaignMatchInner() {
       id: String(r.id),
       name: r.name,
       niche: r.niche,
-      avatar_url: r.avatar_url,
+      avatar_url: realPhoto(r.avatar_url),
       engagement_rate: Number(r.engagement_rate ?? 0),
       rate_per_post: r.rate_per_post != null ? Number(r.rate_per_post) : null,
       match_score: toPercent(r.similarity),

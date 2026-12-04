@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { realPhoto } from "@/lib/format";
 
 /**
  * Collaboration workflow (database: supabase/migrations/20261129120000_booking_workflow.sql,
@@ -194,7 +195,7 @@ export async function fetchCollabs(filter: { brandId?: string; influencerId?: st
       status, title, message, budget_range: q.budget_range, timeline: q.timeline, response_note: q.response_note,
       created_at: q.created_at, updated_at: null, due_date: null, agreed_price: q.package?.price ?? null, package: q.package,
       milestones: [], revisions_used: 0, deliverables: [], review: null,
-      influencer_name: q.influencer?.name ?? null, influencer_avatar: q.influencer?.avatar_url ?? null,
+      influencer_name: q.influencer?.name ?? null, influencer_avatar: realPhoto(q.influencer?.avatar_url),
       influencer_handle: q.influencer?.instagram_handle ?? null, influencer_claimed: !!q.influencer?.user_id,
       brand_name: brands[q.brand_id] ?? null,
       ...fromBooking(b),
@@ -208,7 +209,7 @@ export async function fetchCollabs(filter: { brandId?: string; influencerId?: st
       status: "confirmed", title: b.title?.trim() || "Collaboration", message: "", budget_range: null, timeline: null,
       response_note: null, created_at: b.created_at, updated_at: null, due_date: null, agreed_price: null, package: null,
       milestones: [], revisions_used: 0, deliverables: [], review: null,
-      influencer_name: b.influencer?.name ?? null, influencer_avatar: b.influencer?.avatar_url ?? null,
+      influencer_name: b.influencer?.name ?? null, influencer_avatar: realPhoto(b.influencer?.avatar_url),
       influencer_handle: b.influencer?.instagram_handle ?? null, influencer_claimed: !!b.influencer?.user_id,
       brand_name: brands[b.brand_id] ?? null,
       ...fromBooking(b),

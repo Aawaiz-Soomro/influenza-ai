@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers, topShare } from "@/lib/format";
+import { formatFollowers, realPhoto, topShare } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { collabStatusLabel, type Collab, createBooking, fetchCollabs, formatDate, formatPKR, isOpenBooking, STAGES } from "@/lib/bookings";
 import { CollabPanel, stageOf } from "@/components/bookings/CollabPanel";
@@ -67,8 +67,9 @@ function StatusPill({ c, onClick }: { c: Collab; onClick?: () => void }) {
 
 function Face({ src, name, size = 40 }: { src?: string | null; name: string; size?: number }) {
   const [broken, setBroken] = useState(false);
-  return src && !broken ? (
-    <img src={src} alt="" onError={() => setBroken(true)} className="rounded-full object-cover bg-muted shrink-0 border-2 border-white" style={{ width: size, height: size }} />
+  const photo = realPhoto(src);
+  return photo && !broken ? (
+    <img src={photo} alt="" onError={() => setBroken(true)} className="rounded-full object-cover bg-muted shrink-0 border-2 border-white" style={{ width: size, height: size }} />
   ) : (
     <span className="rounded-full bg-muted shrink-0 border-2 border-white flex items-center justify-center text-xs font-bold text-muted-foreground" style={{ width: size, height: size }}>
       {name.replace("@", "")[0]?.toUpperCase() ?? "?"}

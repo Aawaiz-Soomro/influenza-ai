@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { realPhoto } from "@/lib/format";
 import { Calendar, Home, LogOut, Package, User } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/lib/supabase";
@@ -25,7 +26,7 @@ export const InfluencerSidebar = () => {
   useEffect(() => {
     if (!influencerId) return;
     supabase.from("influencers").select("instagram_handle, name, avatar_url").eq("id", influencerId).maybeSingle()
-      .then(({ data }) => setMe({ handle: data?.instagram_handle || data?.name || null, avatar: data?.avatar_url ?? null }));
+      .then(({ data }) => setMe({ handle: data?.instagram_handle || data?.name || null, avatar: realPhoto(data?.avatar_url) }));
   }, [influencerId]);
 
   const handleLogout = async () => {

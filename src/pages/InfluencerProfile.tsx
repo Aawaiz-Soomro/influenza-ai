@@ -5,7 +5,7 @@ import { Loader2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers } from "@/lib/format";
+import { formatFollowers, realPhoto } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { CATEGORIES } from "@/lib/categories";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -108,8 +108,8 @@ function InfluencerProfileInner({ startEditing = false }: { startEditing?: boole
             <>
               {/* Header */}
               <section className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[200px_minmax(0,1fr)] gap-5 lg:gap-9 items-center mb-8">
-                {me.avatar_url && !broken ? (
-                  <img src={me.avatar_url} alt="" onError={() => setBroken(true)} className="w-[120px] h-[120px] lg:w-[200px] lg:h-[200px] rounded-full object-cover bg-muted" />
+                {realPhoto(me.avatar_url) && !broken ? (
+                  <img src={realPhoto(me.avatar_url)!} alt="" onError={() => setBroken(true)} className="w-[120px] h-[120px] lg:w-[200px] lg:h-[200px] rounded-full object-cover bg-muted" />
                 ) : (
                   <span className="w-[120px] h-[120px] lg:w-[200px] lg:h-[200px] rounded-full bg-muted flex items-center justify-center font-serif text-5xl text-muted-foreground">
                     {handle[0]?.toUpperCase() ?? "?"}
@@ -305,10 +305,12 @@ function EditPanel({ row, authId, onClose, onSaved }: { row: Row | null; authId:
           <h2 className="font-serif font-medium text-[28px] tracking-[-0.02em] mt-5 mb-5">{row ? "Edit profile" : "Create your profile"}</h2>
 
           <div className="flex items-center gap-3.5 mb-5">
-            {form.avatar_url ? (
-              <img src={form.avatar_url} alt="" className="w-14 h-14 rounded-full object-cover bg-muted" />
+            {realPhoto(form.avatar_url) ? (
+              <img src={realPhoto(form.avatar_url)!} alt="" className="w-14 h-14 rounded-full object-cover bg-muted" />
             ) : (
-              <span className="w-14 h-14 rounded-full bg-muted" />
+              <span className="w-14 h-14 rounded-full bg-muted flex items-center justify-center font-bold text-muted-foreground">
+                {(form.instagram_handle || form.name).replace("@", "")[0]?.toUpperCase() ?? "?"}
+              </span>
             )}
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && void upload(e.target.files[0])} />
             <button type="button" disabled={uploading} onClick={() => fileRef.current?.click()}
