@@ -408,9 +408,15 @@ function CampaignMatchInner() {
   }, [autoRun, briefLoaded]);
 
   // Which of the three progress steps the backend is on ("waiting in queue" / "loading models" -> 0, ...).
-  const stageIndex = /scrap/i.test(job.stage) ? 1 : /rank|done/i.test(job.stage) ? 2 : 0;
+  // The backend reports "scraping Instagram", then "embedding posts 12/50" while the AI reads each photo.
+  const stageIndex = /rank|done/i.test(job.stage) ? 2 : /scrap|embed|post/i.test(job.stage) ? 1 : 0;
   const handle = normalizeHandle(form.brand_instagram);
-  const steps = ["Getting the AI ready", `Reading @${handle || "your brand"}'s Instagram`, "Ranking 33,546 creators"];
+  const postProgress = /(\d+)\s*\/\s*(\d+)/.exec(job.stage);
+  const steps = [
+    "Getting the AI ready",
+    `Reading @${handle || "your brand"}'s Instagram${postProgress ? ` (analysing posts ${postProgress[1]}/${postProgress[2]})` : ""}`,
+    "Ranking 33,546 creators",
+  ];
   const shown = mode === "classifier" && classifierResults ? classifierResults : results;
 
   if (idsLoading) {
@@ -530,7 +536,7 @@ function CampaignMatchInner() {
                 {steps.map((label, i) => {
                   const state = job.status === "starting" ? (i === 0 ? "now" : "") : i < stageIndex ? "done" : i === stageIndex ? "now" : "";
                   return (
-                    <li key={label} className={`flex items-center gap-3 text-[14.5px] ${state ? "text-foreground" : ""} ${state === "now" ? "font-semibold" : ""}`}>
+                    <li key={i} className={`flex items-center gap-3 text-[14.5px] ${state ? "text-foreground" : ""} ${state === "now" ? "font-semibold" : ""}`}>
                       {state === "done" ? (
                         <span className="w-[22px] h-[22px] rounded-full bg-[#2F6B4F] text-white flex items-center justify-center"><Check className="w-3.5 h-3.5" /></span>
                       ) : state === "now" ? (
