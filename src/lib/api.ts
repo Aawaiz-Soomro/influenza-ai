@@ -5,6 +5,7 @@
  *   POST /api/v2/match                   start a match job  -> { job_id }      (signed-in brand only)
  *   GET  /api/v2/jobs/{job_id}           job status / result
  *   POST /api/v2/jobs/{job_id}/cancel    cancel a job                           (signed-in brand only)
+ *   POST /api/v2/jobs/{job_id}/explain   explanation for one creator, on click  (signed-in brand only)
  *   GET  /api/v2/health                  health ping (also wakes a sleeping Space)
  */
 import { supabase } from "@/lib/supabase";
@@ -51,6 +52,7 @@ export interface MatchRow {
   followers: number;
   match_score: number; // 0..1, the creator's percentile among all 33.5k (1 = best)
   reasons?: MatchReason[];
+  llm_explanation?: string; // the reasons rewritten by the LLM (only the top creators shown, when the server has a key)
   influencer?: PlatformInfluencer; // only on "platform" rows
 }
 
@@ -68,6 +70,8 @@ export interface RankedLists {
 }
 
 export interface MatchResult {
+  job_id?: string;
+  llm_explanations?: boolean; // every shown creator already has an LLM explanation
   brand: { username: string; posts_analysed: number };
   classifier: RankedLists & { brand_category: string; brand_category_confidence: number };
   classifier_reranker: RankedLists & { model: string; seeds_used: string[] };
@@ -204,4 +208,15 @@ export async function cancelJob(jobId: string): Promise<void> {
   } catch {
     /* best effort */
   }
+}
+
+/** Explanation for one creator of a finished job (used when it wasn't written right after ranking).
+ *  source "llm" = written by the LLM; "shap" = the model's own reasons joined (no key on the server, or the LLM failed). */
+export function explainMatch(jobId: string, username: string): Promise<{ text: string; source: "llm" | "shap" }> {
+  return request(`/api/v2/jobs/${encodeURIComponent(jobId)}/explain`, {
+    method: "POST",
+    auth: true,
+    body: { username },
+    timeoutMs: 60_000,
+  });
 }

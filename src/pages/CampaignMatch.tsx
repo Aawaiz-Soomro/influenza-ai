@@ -3,13 +3,13 @@ import { Check, Loader2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "@/components/ui/use-toast";
 import { supabase } from "@/lib/supabase";
-import { realPhoto, topShare } from "@/lib/format";
+import { ranksOf, realPhoto } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandSidebar } from "@/components/brand/BrandSidebar";
 import { InfluencerProfileModal } from "@/components/dashboard/InfluencerProfileModal";
 import { useMatchJob } from "@/hooks/useMatchJob";
-import { normalizeHandle, type MatchRow } from "@/lib/api";
+import { explainMatch, normalizeHandle, type MatchRow } from "@/lib/api";
 import { RatingStars } from "@/components/RatingStars";
 
 const AUDIENCES = ["Gen Z", "Millennials", "Parents", "Tech Enthusiasts", "Fitness Lovers", "Foodies"];
@@ -37,6 +37,8 @@ type MatchResult = {
   similarity?: boolean; // quick database matches (AI server down): match_score is a similarity, not a rank
   reason?: string;
   reasons?: string[];
+  explanation?: string; // LLM-written explanation (from the facts in `reasons`)
+  username?: string; // Instagram handle, as the backend knows the creator
   tier?: string | null;
   claimed?: boolean | null;
   rating_avg?: number | null;
@@ -83,6 +85,23 @@ const takeCampaign = (): string | null => {
 
 const toPercent = (score: number) => Math.round(Math.max(0, Math.min(1, Number(score) || 0)) * 10000) / 100;
 
+/** Baseline reason in one line. The backend's first reason repeats the brand's own confidence on every row,
+ *  so this keeps the parts that differ per creator: how sure the classifier is about them, and how close
+ *  their photos and captions are to the brand's. */
+const baselineWhy = (r: { niche?: string | null; reasons?: string[]; reason?: string }): string | undefined => {
+  const all = (r.reasons ?? []).join(" ");
+  const conf = /influencer (\d+)%/.exec(all)?.[1];
+  const sim = /similarity(?: to your brand)?:? (-?[\d.]+)/.exec(all)?.[1];
+  if (!conf && !sim) return r.reasons?.[0] ?? r.reason;
+  const simText = sim ? `content similarity ${Math.round(Number(sim) * 100)}%` : null;
+  if (/Outside your category/i.test(all)) return ["Outside your category", simText].filter(Boolean).join(" · ");
+  return [
+    r.niche ? `Same category as your brand (${r.niche})` : "Same category as your brand",
+    conf ? `classifier ${conf}% sure` : null,
+    simText,
+  ].filter(Boolean).join(" · ");
+};
+
 const cleanName = (s: string) => String(s ?? "").trim().replace(/^@+/, "").toLowerCase();
 
 /**
@@ -128,8 +147,10 @@ async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
       engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
       rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
       match_score: toPercent(row.match_score),
-      reason: row.reasons?.[0]?.text,
+      reason: row.llm_explanation ?? row.reasons?.[0]?.text,
       reasons: (row.reasons ?? []).map((r) => r.text).filter(Boolean),
+      explanation: row.llm_explanation,
+      username: row.username,
       tier: inf?.follower_tier ?? null,
       claimed: inf ? !!inf.is_claimed : null,
     };
@@ -148,6 +169,24 @@ function CampaignMatchInner() {
   // (classifier + partnership history + business signals). Both are shown so the difference can be compared.
   const [classifierResults, setClassifierResults] = useState<MatchResult[] | null>(null);
   const [mode, setMode] = useState<"reranker" | "classifier">("reranker");
+  // Option B: explanations asked for on click, by creator id (when they weren't written right after ranking)
+  const [explained, setExplained] = useState<Record<string, string>>({});
+  const [explaining, setExplaining] = useState<string | null>(null);
+  const explainOne = async (r: MatchResult) => {
+    const jobId = job.result?.job_id;
+    if (!jobId || !r.username) return;
+    setExplaining(r.id);
+    try {
+      const res = await explainMatch(jobId, r.username);
+      setExplained((m) => ({ ...m, [r.id]: res.text }));
+    } catch (e) {
+      // results expired or the server is busy: show the model's own reasons instead
+      setExplained((m) => ({ ...m, [r.id]: (r.reasons ?? []).slice(0, 3).join(" ") || r.reason || "" }));
+      toast({ title: "Showing the model's reasons", description: e instanceof Error ? e.message : undefined });
+    } finally {
+      setExplaining(null);
+    }
+  };
 
   const update = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -611,10 +650,12 @@ function CampaignMatchInner() {
               </p>
 
               <div className="space-y-2.5">
-                {(shown ?? []).map((r, i) => {
+                {(shown ?? []).map((r, i, list) => {
+                  const rank = r.similarity ? 0 : ranksOf(list.map((x) => x.match_score))[i];
                   const inDb = !r.id.startsWith("ext:");
                   const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
-                  const why = r.reasons?.[0] ?? r.reason;
+                  const why = mode === "classifier" ? baselineWhy(r) : explained[r.id] ?? r.explanation ?? r.reasons?.[0] ?? r.reason;
+                  const canExplain = mode === "reranker" && !r.explanation && !explained[r.id] && !!job.result?.job_id && !!r.username;
                   return (
                     <article key={r.id} className="bg-white rounded-[18px] px-4 sm:px-5 py-4 grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[28px_52px_minmax(0,1fr)_auto] gap-3 sm:gap-4 items-center">
                       <span className="hidden sm:block font-serif text-xl text-muted-foreground">{i + 1}</span>
@@ -630,9 +671,6 @@ function CampaignMatchInner() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <b className="font-semibold truncate">@{r.name}</b>
                           {!!r.rating_count && <RatingStars avg={r.rating_avg} count={r.rating_count} size="xs" />}
-                          {r.claimed === false && (
-                            <span className="text-[11px] font-semibold text-primary bg-primary/10 rounded-full px-2 py-0.5">Not on Influenza yet</span>
-                          )}
                         </div>
                         <p className="text-[13px] text-muted-foreground mt-0.5">
                           <span className="capitalize">{r.niche}</span>
@@ -647,11 +685,18 @@ function CampaignMatchInner() {
                             </>
                           )}
                         </p>
-                        {why && <p className="text-[12.5px] text-muted-foreground mt-1.5 leading-snug line-clamp-2">{why}</p>}
+                        {why && <p className={`text-[12.5px] text-muted-foreground mt-1.5 leading-snug ${explained[r.id] || r.explanation ? "" : "line-clamp-2"}`}>{why}</p>}
+                        {canExplain && (
+                          <button type="button" onClick={() => explainOne(r)} disabled={explaining === r.id}
+                            className="mt-1 text-[12.5px] font-semibold text-primary hover:underline disabled:opacity-60 inline-flex items-center gap-1">
+                            {explaining === r.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                            {explaining === r.id ? "Explaining…" : "Explain this match"}
+                          </button>
+                        )}
                       </div>
                       <div className="col-span-2 sm:col-span-1 flex sm:flex-col items-center sm:items-end justify-between gap-2">
                         <span className="sm:text-right">
-                          <b className="font-serif font-medium text-2xl tracking-[-0.02em] sm:block mr-1.5">{r.similarity ? `${Math.round(r.match_score)}%` : topShare(r.match_score)}</b>
+                          <b className="font-serif font-medium text-2xl tracking-[-0.02em] sm:block mr-1.5">{r.similarity ? `${Math.round(r.match_score)}%` : `#${rank.toLocaleString()}`}</b>
                           <small className="text-xs text-muted-foreground">{r.similarity ? "similarity" : "of 33.5k creators"}</small>
                         </span>
                         {inDb && (

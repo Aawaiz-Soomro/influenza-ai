@@ -19,3 +19,20 @@ export const topShare = (percentile: number): string => {
  *  which repeat and are not them, so the UI shows their initial instead. */
 export const realPhoto = (url: string | null | undefined): string | null =>
   url && !/(^|\/\/)i\.pravatar\.cc\//i.test(url) ? url : null;
+
+/** Gallery size the AI ranks against. */
+export const GALLERY_SIZE = 33546;
+
+/**
+ * A creator's place among all ~33.5k creators, from the AI's percentile (0-100, 100 = best).
+ * The percentile is rounded, so two neighbours can map to the same place: for a list already ordered
+ * best-first, each place is kept at least one below the previous one.
+ */
+export const ranksOf = (percentiles: number[]): number[] => {
+  let prev = 0;
+  return percentiles.map((p) => {
+    const est = Math.round(((100 - Math.min(100, Math.max(0, Number(p) || 0))) / 100) * GALLERY_SIZE) + 1;
+    prev = Math.max(est, prev + 1);
+    return prev;
+  });
+};

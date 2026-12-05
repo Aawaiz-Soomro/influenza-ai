@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { supabase } from "@/lib/supabase";
-import { formatFollowers, realPhoto, topShare } from "@/lib/format";
+import { formatFollowers, ranksOf, realPhoto } from "@/lib/format";
 import { useUserIds } from "@/hooks/useUserIds";
 import { collabStatusLabel, type Collab, createBooking, fetchCollabs, formatDate, formatPKR, isOpenBooking, STAGES } from "@/lib/bookings";
 import { CollabPanel, stageOf } from "@/components/bookings/CollabPanel";
@@ -258,7 +258,8 @@ function BrandCampaignsInner() {
                             <p className="text-sm text-muted-foreground py-4">The AI hasn't matched creators for this campaign yet.</p>
                           ) : (
                             <>
-                              {matches.slice(0, SHOWN).map((m, i) => {
+                              {matches.slice(0, SHOWN).map((m, i, list) => {
+                                const rank = ranksOf(list.map((x) => Number(x.match_score)))[i];
                                 const info = m.influencer_id ? creators[m.influencer_id] : undefined;
                                 const existing = m.influencer_id ? own.find((b) => b.influencer_id === m.influencer_id && isOpenBooking(b.status)) : undefined;
                                 const declined = !existing && !!m.influencer_id && own.some((b) => b.influencer_id === m.influencer_id && b.status === "declined");
@@ -272,7 +273,7 @@ function BrandCampaignsInner() {
                                         {[info?.niche, info?.follower_count != null ? formatFollowers(info.follower_count) : null].filter(Boolean).join(" · ") || "—"}
                                       </small>
                                     </span>
-                                    <span className="hidden sm:block w-[86px] text-right text-[13.5px] font-semibold text-[#2F6B4F]">{topShare(Number(m.match_score))}</span>
+                                    <span className="hidden sm:block w-[104px] text-right text-[13.5px] whitespace-nowrap font-semibold text-[#2F6B4F]">#{rank.toLocaleString()} <span className="font-normal text-muted-foreground">of 33.5k</span></span>
                                     <span className="w-[118px] flex justify-end">
                                       {existing ? (
                                         <StatusPill c={existing} onClick={() => setPanelId(existing.id)} />
