@@ -34,6 +34,7 @@ type MatchResult = {
   engagement_rate: number | null; // null = creator is not in our database
   rate_per_post: number | null;
   match_score: number; // 0-100: AI rows = percentile among all creators; quick-match rows = similarity
+  rank?: number; // exact place among all 33.5k creators, from the AI server
   similarity?: boolean; // quick database matches (AI server down): match_score is a similarity, not a rank
   reason?: string;
   reasons?: string[];
@@ -147,6 +148,7 @@ async function mapBackendRows(rows: MatchRow[]): Promise<MatchResult[]> {
       engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
       rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
       match_score: toPercent(row.match_score),
+      rank: row.rank ?? undefined,
       reason: row.llm_explanation ?? row.reasons?.[0]?.text,
       reasons: (row.reasons ?? []).map((r) => r.text).filter(Boolean),
       explanation: row.llm_explanation,
@@ -221,7 +223,7 @@ function CampaignMatchInner() {
       }));
       setBriefLoaded(true);
 
-      type Saved = { influencer_id: string | null; username: string; match_score: number; reason: string | null };
+      type Saved = { influencer_id: string | null; username: string; match_score: number; rank?: number | null; reason: string | null };
       const saved = (Array.isArray(data.match_results) ? data.match_results : []) as Saved[];
       if (saved.length === 0 || autoRun) return; // a fresh run is starting: don't show the old shortlist over it
       const ids = saved.map((m) => m.influencer_id).filter((x): x is string => !!x);
@@ -246,6 +248,7 @@ function CampaignMatchInner() {
             engagement_rate: inf ? Number(inf.engagement_rate ?? 0) : null,
             rate_per_post: inf?.rate_per_post ? Number(inf.rate_per_post) : null,
             match_score: Number(m.match_score) || 0,
+            rank: m.rank ?? undefined,
             reason: m.reason ?? undefined,
             tier: inf?.follower_tier ?? null,
             claimed: inf ? !!inf.is_claimed : null,
@@ -350,6 +353,7 @@ function CampaignMatchInner() {
           influencer_id: m.id.startsWith("ext:") ? null : m.id,
           username: m.name,
           match_score: m.match_score,
+          rank: m.rank ?? null,
           reason: m.reason ?? null,
         }));
         const { error: saveErr } = await supabase
@@ -651,7 +655,7 @@ function CampaignMatchInner() {
 
               <div className="space-y-2.5">
                 {(shown ?? []).map((r, i, list) => {
-                  const rank = r.similarity ? 0 : ranksOf(list.map((x) => x.match_score))[i];
+                  const rank = r.similarity ? 0 : r.rank ?? ranksOf(list.map((x) => x.match_score))[i];
                   const inDb = !r.id.startsWith("ext:");
                   const overBudget = hasBudget && r.rate_per_post != null && r.rate_per_post > Number(form.max_budget);
                   const why = mode === "classifier" ? baselineWhy(r) : explained[r.id] ?? r.explanation ?? r.reasons?.[0] ?? r.reason;

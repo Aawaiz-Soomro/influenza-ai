@@ -51,6 +51,7 @@ export interface MatchRow {
   content_category: string;
   followers: number;
   match_score: number; // 0..1, the creator's percentile among all 33.5k (1 = best)
+  rank?: number | null; // exact place among all 33.5k (1 = best); older servers leave it out
   reasons?: MatchReason[];
   llm_explanation?: string; // the reasons rewritten by the LLM (only the top creators shown, when the server has a key)
   influencer?: PlatformInfluencer; // only on "platform" rows
