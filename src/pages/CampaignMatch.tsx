@@ -657,8 +657,7 @@ function CampaignMatchInner() {
                   const why = mode === "classifier" ? baselineWhy(r) : explained[r.id] ?? r.explanation ?? r.reasons?.[0] ?? r.reason;
                   const canExplain = mode === "reranker" && !r.explanation && !explained[r.id] && !!job.result?.job_id && !!r.username;
                   return (
-                    <article key={r.id} className="bg-white rounded-[18px] px-4 sm:px-5 py-4 grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[28px_52px_minmax(0,1fr)_auto] gap-3 sm:gap-4 items-center">
-                      <span className="hidden sm:block font-serif text-xl text-muted-foreground">{i + 1}</span>
+                    <article key={r.id} className="bg-white rounded-[18px] px-4 sm:px-5 py-4 grid grid-cols-[44px_minmax(0,1fr)] sm:grid-cols-[52px_minmax(0,1fr)_auto] gap-3 sm:gap-4 items-center">
                       {r.avatar_url ? (
                         <img src={r.avatar_url} alt="" className="w-11 h-11 sm:w-[52px] sm:h-[52px] rounded-full object-cover bg-muted"
                           onError={(e) => { e.currentTarget.style.visibility = "hidden"; }} />
